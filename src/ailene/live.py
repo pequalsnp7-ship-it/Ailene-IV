@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import time
@@ -97,17 +98,57 @@ async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]
 
 
 async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
+    """Forward only bounded, well-formed Ethereum-mainnet paymaster RPC requests."""
     require_live_configuration()
     allowed_methods = {"pm_getPaymasterData", "pm_getPaymasterStubData"}
     requests = payload if isinstance(payload, list) else [payload]
-    if not requests or any(
-        not isinstance(item, dict) or item.get("method") not in allowed_methods
-        for item in requests
-    ):
-        raise ValueError("Only Pimlico paymaster-data RPC methods are allowed through this proxy.")
+    if not requests or len(requests) > 8:
+        raise ValueError("Paymaster proxy accepts between 1 and 8 RPC requests.")
+    try:
+        encoded = json.dumps(payload, separators=(",", ":"), allow_nan=False).encode()
+    except (TypeError, ValueError):
+        raise ValueError("Paymaster payload must be valid JSON.") from None
+    if len(encoded) > 32_768:
+        raise ValueError("Paymaster payload exceeds the 32 KiB limit.")
+
+    for item in requests:
+        if not isinstance(item, dict):
+            raise ValueError("Each paymaster RPC request must be an object.")
+        if item.get("jsonrpc") != "2.0":
+            raise ValueError("Paymaster RPC requests must use JSON-RPC 2.0.")
+        request_id = item.get("id")
+        if isinstance(request_id, bool) or not isinstance(request_id, (str, int)):
+            raise ValueError("Each paymaster RPC request must include a string or integer id.")
+        if item.get("method") not in allowed_methods:
+            raise ValueError("Only Pimlico paymaster-data RPC methods are allowed through this proxy.")
+        params = item.get("params")
+        if not isinstance(params, list) or len(params) not in (3, 4):
+            raise ValueError("Paymaster RPC params must contain userOperation, entryPoint, chainId, and optional context.")
+        user_operation, entry_point, chain_id = params[:3]
+        if not isinstance(user_operation, dict) or not isinstance(user_operation.get("sender"), str):
+            raise ValueError("Paymaster userOperation must include a sender address.")
+        try:
+            validate_address(user_operation["sender"], "userOperation.sender")
+            validate_address(entry_point, "entryPoint")
+        except ValueError as exc:
+            raise ValueError(str(exc)) from None
+        if isinstance(chain_id, str):
+            try:
+                parsed_chain_id = int(chain_id, 16) if chain_id.startswith("0x") else int(chain_id)
+            except ValueError:
+                parsed_chain_id = -1
+        elif isinstance(chain_id, int) and not isinstance(chain_id, bool):
+            parsed_chain_id = chain_id
+        else:
+            parsed_chain_id = -1
+        if parsed_chain_id != 1:
+            raise ValueError("Only Ethereum Mainnet (chain ID 1) is allowed.")
+        if len(params) == 4 and not isinstance(params[3], dict):
+            raise ValueError("Paymaster context must be an object when supplied.")
+
     url = f"{PIMLICO_URL}?apikey={os.environ['PIMLICO_API_KEY']}"
     async with httpx.AsyncClient(timeout=25.0) as client:
-        response = await client.post(url, json=payload)
+        response = await client.post(url, content=encoded, headers={"content-type": "application/json"})
         try:
             data = response.json()
         except ValueError:
