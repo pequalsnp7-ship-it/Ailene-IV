@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
-from fastapi import Body, FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -18,11 +18,9 @@ from .live import (
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
-    pimlico_proxy,
     uniswap_post,
     validate_address,
     validate_amount_usdc,
-    verify_paymaster_proxy_token,
 )
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
@@ -176,21 +174,11 @@ async def live_swap_build(
     )
 
 @app.post("/api/live/paymaster")
-async def live_paymaster_proxy(
-    payload: Any = Body(...),
-    expiry: int = Query(...),
-    signature: str = Query(...),
-):
-    if not verify_paymaster_proxy_token(expiry, signature):
-        raise HTTPException(status_code=401, detail="Expired or invalid paymaster proxy token.")
-    try:
-        status, result = await pimlico_proxy(payload)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
-        raise HTTPException(status_code=502, detail=f"Pimlico proxy failed: {exc}") from exc
-    from fastapi.responses import JSONResponse
-    return JSONResponse(content=result, status_code=status)
+async def live_paymaster_proxy():
+    raise HTTPException(
+        status_code=503,
+        detail="Pimlico paymaster proxy is unavailable while live execution remains quote-only.",
+    )
 
 
 @app.post("/api/opportunities/analyze")
