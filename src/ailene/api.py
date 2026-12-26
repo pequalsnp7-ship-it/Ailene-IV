@@ -1,13 +1,12 @@
 import os
 from importlib.resources import files as resource_files
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .engine import analyze_opportunity
 from .models import OpportunityRequest, TraderProfile
@@ -19,7 +18,6 @@ from .live import (
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
-    make_paymaster_proxy_token,
     pimlico_proxy,
     uniswap_post,
     validate_address,
@@ -91,6 +89,14 @@ def live_status() -> dict[str, Any]:
         "default_output_token": os.getenv("LIVE_TEST_TOKEN_OUT", WETH_MAINNET),
         "operator_token_required": True,
         "wallet_signing": "MetaMask only; no server-side keys",
+        "execution_state": "QUOTE_ONLY",
+        "durable_ledger_configured": bool(os.getenv("DATABASE_URL")),
+        "live_swap_construction_enabled": False,
+        "execution_blockers": [
+            "No durable Postgres ledger is configured for this service.",
+            "The live adapter currently obtains a single-venue swap quote, not an independently verified two-venue arbitrage opportunity.",
+            "Server-issued quote-bound risk approval and receipt reconciliation are not deployed.",
+        ],
     }
 
 
@@ -136,14 +142,20 @@ async def live_quote(
         "slippageTolerance": 0.5,
         "protocols": ["V2", "V3", "V4"],
     }
+    if Decimal(amount) / Decimal(1_000_000) > limits.max_position_usd:
+        raise HTTPException(status_code=409, detail="Quote not issued: requested notional exceeds MAX_POSITION_USD.")
     try:
         result = await uniswap_post("quote", payload)
-        expiry, signature = make_paymaster_proxy_token()
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap quote failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    result["paymaster_proxy"] = {"expiry": expiry, "signature": signature}
+    result["ailene_execution"] = {
+        "state": "QUOTE_ONLY",
+        "executable": False,
+        "quote_observed_at_unix": int(__import__("time").time()),
+        "reason": "A single Uniswap quote is not a verified arbitrage opportunity or execution authorization.",
+    }
     return result
 
 
