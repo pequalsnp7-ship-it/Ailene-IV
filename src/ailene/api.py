@@ -1,15 +1,19 @@
 import os
 from decimal import Decimal
-from fastapi import FastAPI, HTTPException\nfrom fastapi.responses import FileResponse\nfrom pathlib import Path
+from pathlib import Path
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from .automation import AutomationController
 from .engine import analyze_opportunity
 from .gemini_agent import review_opportunity
+from .voice_assistant import converse
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
 
-app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
+app = FastAPI(title="AILENE IV API", version="0.3.0", description="Paper-first arbitrage research API")
 broker = PaperBroker()
 automation = AutomationController()
 limits = RiskLimits(
@@ -18,6 +22,17 @@ limits = RiskLimits(
     max_slippage_bps=Decimal(os.getenv("MAX_SLIPPAGE_BPS", "50")),
     min_net_edge_bps=Decimal(os.getenv("MIN_NET_EDGE_BPS", "30")),
 )
+
+
+class VoiceMessage(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    history: list[dict] = Field(default_factory=list, max_length=12)
+
+
+@app.get("/", include_in_schema=False)
+def automation_dashboard():
+    dashboard = Path(__file__).resolve().parents[2] / "web" / "automation.html"
+    return FileResponse(dashboard)
 
 
 @app.get("/health")
@@ -44,17 +59,31 @@ def automation_stop():
     return automation.stop()
 
 
+@app.post("/api/voice/chat")
+def voice_chat(request: VoiceMessage):
+    status = automation.status()
+    context = {
+        "executor": status,
+        "mode": "paper",
+        "live_trading_enabled": False,
+        "risk_limits": {
+            "max_position_usd": str(limits.max_position_usd),
+            "max_daily_loss_usd": str(limits.max_daily_loss_usd),
+            "max_slippage_bps": str(limits.max_slippage_bps),
+            "min_net_edge_bps": str(limits.min_net_edge_bps),
+        },
+        "gemini_advisor_configured": bool(os.getenv("GEMINI_API_KEY")),
+    }
+    return converse(request.message, request.history, context)
+
+
 @app.post("/api/opportunities/analyze")
 def analyze(request: OpportunityRequest):
     try:
         opportunity = analyze_opportunity(request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    decision = evaluate(
-        opportunity,
-        limits,
-        estimated_slippage_bps=request.estimated_slippage_bps,
-    )
+    decision = evaluate(opportunity, limits, estimated_slippage_bps=request.estimated_slippage_bps)
     return {"opportunity": opportunity, "risk": decision}
 
 
@@ -63,14 +92,11 @@ def _paper_process(request: OpportunityRequest, profile: TraderProfile):
         automation.require_running()
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-
     try:
         opportunity = analyze_opportunity(request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    # Gemini is a secondary advisory gate only. It can veto a simulation,
-    # but it cannot relax or replace the deterministic risk checks.
     gemini = review_opportunity(opportunity.model_dump(mode="json"))
     gemini_required = os.getenv("GEMINI_REQUIRED", "false").lower() == "true"
     if gemini_required and not gemini.get("available"):
@@ -98,7 +124,6 @@ def automation_submit(request: OpportunityRequest, profile: TraderProfile = Trad
 
 @app.post("/api/paper/execute")
 def paper_execute(request: OpportunityRequest, profile: TraderProfile = TraderProfile.NORMAL):
-    # Legacy route now obeys the same Start/Stop control.
     return _paper_process(request, profile)
 
 
