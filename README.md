@@ -39,6 +39,12 @@ Open `http://127.0.0.1:8000/docs` for the local API docs.
 - Before any live integration: add chain- and pool-specific adapters, validate token decimals and pool fees, model gas and slippage conservatively, add nonce/reorg handling, obtain independent security review, and test on a fork/testnet.
 - Pimlico/ERC-4337 is a planned adapter boundary only; no UserOperation is currently built or submitted.
 
+## Universal 3-SAT research track
+
+The repository includes a reference 3-CNF DPLL solver, an independent SAT-assignment checker, a resolution-refutation checker, and exhaustive small-instance regression tests. These are validation tools, not a polynomial-time 3-SAT algorithm. DPLL has exponential worst-case behavior, and the resolution checker verifies supplied proofs without guaranteeing polynomial proof size or generation time.
+
+See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYNOMIAL_3SAT.md) for the required soundness, completeness, certificate, and worst-case bit-complexity obligations. No P=NP result is claimed.
+
 ## Operating profiles
 
 `NORMAL` and `ASHLYNN_NSIS` use the same risk gate. The profile is descriptive metadata and cannot bypass position, daily-loss, slippage, or minimum-edge checks. M-311/NSIS research is optional and is not required for this trader's execution logic.
