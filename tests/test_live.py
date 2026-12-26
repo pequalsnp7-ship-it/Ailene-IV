@@ -33,7 +33,7 @@ def test_address_validation():
 
 def test_paymaster_proxy_token_is_short_lived(monkeypatch):
     monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
-    monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "test-secret")
+    monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "test-secret-that-is-long-enough-for-live-mode")
     monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test")
     monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test")
     expiry, signature = make_paymaster_proxy_token(now=1000)
