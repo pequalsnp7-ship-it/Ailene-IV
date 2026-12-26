@@ -39,5 +39,5 @@ No polynomial-time algorithm or P=NP proof is claimed by this document. A propos
 2. Add a proof-producing UNSAT format and separately audited checker.
 3. Define the candidate algorithm in executable pseudocode and exact arithmetic.
 4. Compare candidate outputs against this reference implementation on generated small instances and adversarial families.
-5. Prove soundness, completeness, and the worst-case bit-complexity bound independently of benchmark results.
+5. Cross-check the reference solver against all 64 formulas in a small two-variable clause family (automated regression test).\n6. Prove soundness, completeness, and the worst-case bit-complexity bound independently of benchmark results.
 6. Port the mathematical core and certificate checker into Lean; audit theorem assumptions and exported axioms.
