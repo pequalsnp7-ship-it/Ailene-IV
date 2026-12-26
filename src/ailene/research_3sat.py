@@ -115,3 +115,43 @@ def solve_3cnf(clauses: Iterable[Iterable[int]]) -> dict[int, bool] | None:
     if result is not None and not verify_assignment(cnf, result):
         raise AssertionError("internal solver error: returned assignment failed verification")
     return result
+
+
+def verify_resolution_refutation(
+    clauses: Iterable[Iterable[int]],
+    steps: Iterable[tuple[int, int, int]],
+) -> bool:
+    """Check a resolution refutation; indices address inputs then prior steps.
+
+    Each step is (left_parent_index, right_parent_index, positive_pivot_variable).
+    The final derived clause must be empty. Runtime is polynomial in the
+    encoded input and supplied proof length; proof generation is not provided.
+    """
+    try:
+        cnf = validate_3cnf(clauses)
+        database: list[frozenset[int]] = [frozenset(clause) for clause in cnf]
+        for left_index, right_index, pivot in steps:
+            if (
+                type(left_index) is not int
+                or type(right_index) is not int
+                or type(pivot) is not int
+                or pivot <= 0
+                or left_index < 0
+                or right_index < 0
+                or left_index >= len(database)
+                or right_index >= len(database)
+            ):
+                return False
+            left, right = database[left_index], database[right_index]
+            if pivot in left and -pivot in right:
+                resolvent = (left - {pivot}) | (right - {-pivot})
+            elif -pivot in left and pivot in right:
+                resolvent = (left - {-pivot}) | (right - {pivot})
+            else:
+                return False
+            if any(-literal in resolvent for literal in resolvent):
+                return False
+            database.append(frozenset(resolvent))
+        return bool(database) and len(database[-1]) == 0
+    except (TypeError, ValueError):
+        return False
