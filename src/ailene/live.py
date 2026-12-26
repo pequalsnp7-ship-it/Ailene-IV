@@ -25,10 +25,14 @@ class LiveExecutionUnavailable(RuntimeError):
 
 
 def live_is_configured() -> bool:
-    return all(
-        os.getenv(name)
-        for name in ("LIVE_TRADING_ENABLED", "LIVE_OPERATOR_TOKEN", "UNISWAP_API_KEY", "PIMLICO_API_KEY")
-    ) and os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"
+    operator_token = os.getenv("LIVE_OPERATOR_TOKEN", "")
+    return (
+        os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"
+        and len(operator_token) >= 32
+        and operator_token != "replace-with-a-long-random-secret"
+        and bool(os.getenv("UNISWAP_API_KEY"))
+        and bool(os.getenv("PIMLICO_API_KEY"))
+    )
 
 
 def require_live_configuration() -> None:
