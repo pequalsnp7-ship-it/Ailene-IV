@@ -14,6 +14,10 @@ pytest
 uvicorn ailene.api:app --reload
 ```
 
+## Container deployment
+
+A Docker image build is included. Pull requests build the image; pushes to `main` publish it to GitHub Container Registry. See [container deployment instructions](docs/DEPLOYMENT.md). This publishes a container image only; a hosting provider must still be configured to run it.
+
 ## Release preflight
 
 Use [the AILENE IV preflight checklist](docs/PREFLIGHT_CHECKLIST.md) as the release gate. It separates repository hygiene, CI, quote correctness, risk accounting, API security, wallet integration, and live-release requirements.
