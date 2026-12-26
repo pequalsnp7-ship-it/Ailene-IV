@@ -1,6 +1,6 @@
 import os
 from decimal import Decimal
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException\nfrom fastapi.responses import FileResponse\nfrom pathlib import Path
 
 from .automation import AutomationController
 from .engine import analyze_opportunity
