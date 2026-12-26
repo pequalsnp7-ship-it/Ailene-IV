@@ -36,3 +36,21 @@ def test_rejects_zero_literal():
 def test_partial_assignment_must_satisfy_every_clause():
     assert not verify_assignment([(1, 2)], {1: False})
     assert verify_assignment([(1, 2)], {1: True})
+
+
+def test_resolution_checker_accepts_empty_clause_refutation():
+    from ailene.research_3sat import verify_resolution_refutation
+
+    assert verify_resolution_refutation([(1,), (-1,)], [(0, 1, 1)])
+
+
+def test_resolution_checker_rejects_wrong_pivot():
+    from ailene.research_3sat import verify_resolution_refutation
+
+    assert not verify_resolution_refutation([(1,), (-1,)], [(0, 1, 2)])
+
+
+def test_resolution_checker_requires_empty_final_clause():
+    from ailene.research_3sat import verify_resolution_refutation
+
+    assert not verify_resolution_refutation([(1, 2), (-1,)], [(0, 1, 1)])
