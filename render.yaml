@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ailene-iv
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: TRADING_MODE
+        value: paper
+      - key: LIVE_TRADING_ENABLED
+        value: "false"
+      - key: AILENE_CONTROL_TOKEN
+        generateValue: true
+      - key: GEMINI_REQUIRED
+        value: "false"
