@@ -1,6 +1,6 @@
 # AILENE IV — Arbitrage Trader
 
-A modular cross-DEX arbitrage research and execution workspace. The repository is intentionally **paper-trading only**: it analyzes supplied market snapshots, estimates costs, applies independent risk gates, and records simulated fills.
+A modular cross-DEX arbitrage research and execution workspace. The repository is intentionally **paper-trading only**: it analyzes supplied market snapshots, estimates costs, applies deterministic risk checks, and records simulated trades.
 
 > **Status:** research scaffold. This is not a live trading release, audited strategy, or evidence of profitability.
 
@@ -14,21 +14,25 @@ pytest
 uvicorn ailene.api:app --reload
 ```
 
+## Release preflight
+
+Use [the AILENE IV preflight checklist](docs/PREFLIGHT_CHECKLIST.md) as the release gate. It separates repository hygiene, CI, quote correctness, risk accounting, API security, wallet integration, and live-release requirements.
+
 ## Private dashboard and control access
 
-Set a strong `AILENE_CONTROL_TOKEN` in the server environment. The dashboard prompts for it and sends it as a bearer token in the Authorization header. If it is not configured, protected endpoints fail closed. Use HTTPS and a secret manager outside localhost. See [control security and paper P&L safeguards](docs/CONTROL_SECURITY.md).
+Set a strong `AILENE_CONTROL_TOKEN` in the server environment. The dashboard prompts for it and sends it as a bearer token in the Authorization header. If it is not configured, protected endpoints fail closed. Use HTTPS and a secret manager outside localhost. See [control security and paper safeguards](docs/CONTROL_SECURITY.md).
 
 ## Start / Stop control
 
 Open the dashboard from the same origin as the FastAPI service. Start arms the in-memory paper executor. Stop closes admission to new work and waits for in-flight simulations to finish. The controller is process-local and resets when the API process restarts.
 
-## Daily simulated P&L
+## Paper P&L status
 
-The risk gate now receives the paper broker's current-UTC-day modeled P&L and rejects new submissions at the configured daily-loss threshold. This is estimated mark-to-model P&L, not realized exchange P&L, and the ledger is in-memory only.
+The current paper ledger is **not settlement-based**: it sums each trade's estimated opportunity profit when the paper trade is created. This is modeled opportunity P&L, not a realized or independently settled paper outcome. The ledger is in-memory and resets on process restart. Treat daily-loss accounting as provisional until explicit settlement records, persistence, and restart/concurrency tests are complete.
 
 ## Google Gemini advisory and voice assistant
 
-Set `GEMINI_API_KEY` in the deployment environment. Gemini may veto a paper simulation but cannot override deterministic risk checks. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable. The voice endpoint is also protected by the control token. Browser speech recognition and speech synthesis provide the first voice interface; this is not native Gemini Live audio.
+Set `GEMINI_API_KEY` in the server environment. Gemini may veto a paper simulation but cannot override deterministic risk checks. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable. The voice endpoint is also protected by the control token. Browser speech recognition and speech synthesis provide the first voice interface; this is not native Gemini Live audio.
 
 ## Base Mainnet wallet boundary
 
