@@ -27,7 +27,9 @@ A formula is a finite conjunction of clauses. Each clause contains one, two, or 
 
 ## Current executable baseline
 
-`src/ailene/research_3sat.py` is a complete DPLL reference solver for validation. It returns a satisfying assignment or None for UNSAT and independently checks SAT assignments. DPLL may take exponential time in the worst case. It is deliberately not described as the target polynomial solver and does not provide independently checkable UNSAT proof objects.
+`src/ailene/research_3sat.py` contains a complete DPLL reference solver for validation. It returns a satisfying assignment or `None` for UNSAT and independently checks SAT assignments. DPLL may take exponential time in the worst case; it is not the target polynomial solver.
+
+The same module contains an independent resolution-refutation checker. It validates parent-clause indices, pivot polarity, each derived resolvent, and requires the final derived clause to be empty. Checking time is polynomial in the supplied proof length. This does **not** establish that every UNSAT instance has a polynomial-size resolution proof, nor does it provide a polynomial-time proof generator.
 
 ## Research boundary
 
@@ -36,8 +38,9 @@ No polynomial-time algorithm or P=NP proof is claimed by this document. A propos
 ## Next validation sequence
 
 1. Freeze the 3-CNF encoding and independent SAT witness checker.
-2. Add a proof-producing UNSAT format and separately audited checker.
+2. Use the resolution checker to validate UNSAT proof objects; separately establish proof-generation completeness and size bounds.
 3. Define the candidate algorithm in executable pseudocode and exact arithmetic.
 4. Compare candidate outputs against this reference implementation on generated small instances and adversarial families.
-5. Cross-check the reference solver against all 64 formulas in a small two-variable clause family (automated regression test).\n6. Prove soundness, completeness, and the worst-case bit-complexity bound independently of benchmark results.
-6. Port the mathematical core and certificate checker into Lean; audit theorem assumptions and exported axioms.
+5. Cross-check the reference solver against all 64 formulas in a small two-variable clause family (automated regression test).
+6. Prove soundness, completeness, and the worst-case bit-complexity bound independently of benchmark results.
+7. Port the mathematical core and certificate checker into Lean; audit theorem assumptions and exported axioms.
