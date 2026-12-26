@@ -1,13 +1,12 @@
 import os
 from importlib.resources import files as resource_files
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Body, FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .engine import analyze_opportunity
 from .models import OpportunityRequest, TraderProfile
@@ -19,12 +18,9 @@ from .live import (
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
-    make_paymaster_proxy_token,
-    pimlico_proxy,
     uniswap_post,
     validate_address,
     validate_amount_usdc,
-    verify_paymaster_proxy_token,
 )
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
@@ -91,6 +87,14 @@ def live_status() -> dict[str, Any]:
         "default_output_token": os.getenv("LIVE_TEST_TOKEN_OUT", WETH_MAINNET),
         "operator_token_required": True,
         "wallet_signing": "MetaMask only; no server-side keys",
+        "execution_state": "QUOTE_ONLY",
+        "durable_ledger_configured": bool(os.getenv("DATABASE_URL")),
+        "live_swap_construction_enabled": False,
+        "execution_blockers": [
+            "No durable Postgres ledger is configured for this service.",
+            "The live adapter currently obtains a single-venue swap quote, not an independently verified two-venue arbitrage opportunity.",
+            "Server-issued quote-bound risk approval and receipt reconciliation are not deployed.",
+        ],
     }
 
 
@@ -136,14 +140,20 @@ async def live_quote(
         "slippageTolerance": 0.5,
         "protocols": ["V2", "V3", "V4"],
     }
+    if Decimal(amount) / Decimal(1_000_000) > limits.max_position_usd:
+        raise HTTPException(status_code=409, detail="Quote not issued: requested notional exceeds MAX_POSITION_USD.")
     try:
         result = await uniswap_post("quote", payload)
-        expiry, signature = make_paymaster_proxy_token()
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap quote failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    result["paymaster_proxy"] = {"expiry": expiry, "signature": signature}
+    result["ailene_execution"] = {
+        "state": "QUOTE_ONLY",
+        "executable": False,
+        "quote_observed_at_unix": int(__import__("time").time()),
+        "reason": "A single Uniswap quote is not a verified arbitrage opportunity or execution authorization.",
+    }
     return result
 
 
@@ -153,37 +163,22 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
-    payload: dict[str, Any] = {"quote": request.quote}
-    if request.permit_data is not None:
-        payload["permitData"] = request.permit_data
-    if request.signature is not None:
-        payload["signature"] = request.signature
-    try:
-        return await uniswap_post("swap", payload)
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
-    except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
+    # Fail closed: no server-issued quote-bound risk approval or durable
+    # daily-loss/duplicate ledger exists yet. A client quote is not authorization.
+    raise HTTPException(
+        status_code=503,
+        detail=(
+            "Live swap construction is locked until quote-bound server risk "
+            "approval and durable receipt/loss controls are deployed."
+        ),
+    )
 
 @app.post("/api/live/paymaster")
-async def live_paymaster_proxy(
-    payload: Any = Body(...),
-    expiry: int = Query(...),
-    signature: str = Query(...),
-):
-    if not verify_paymaster_proxy_token(expiry, signature):
-        raise HTTPException(status_code=401, detail="Expired or invalid paymaster proxy token.")
-    try:
-        status, result = await pimlico_proxy(payload)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
-        raise HTTPException(status_code=502, detail=f"Pimlico proxy failed: {exc}") from exc
-    from fastapi.responses import JSONResponse
-    return JSONResponse(content=result, status_code=status)
+async def live_paymaster_proxy():
+    raise HTTPException(
+        status_code=503,
+        detail="Pimlico paymaster proxy is unavailable while live execution remains quote-only.",
+    )
 
 
 @app.post("/api/opportunities/analyze")
@@ -198,6 +193,30 @@ def analyze(request: OpportunityRequest):
         estimated_slippage_bps=request.estimated_slippage_bps,
     )
     return {"opportunity": opportunity, "risk": decision}
+
+
+@app.post("/api/helper/preflight")
+def helper_preflight(request: OpportunityRequest, profile: TraderProfile = TraderProfile.NORMAL):
+    """Read-only helper-agent risk preflight; never signs, broadcasts, or changes state."""
+    try:
+        opportunity = analyze_opportunity(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    decision = evaluate(
+        opportunity,
+        limits,
+        estimated_slippage_bps=request.estimated_slippage_bps,
+        profile=profile,
+    )
+    return {
+        "agent_mode": "READ_ONLY",
+        "can_sign": False,
+        "can_broadcast": False,
+        "profile": profile.value,
+        "opportunity": opportunity,
+        "risk": decision,
+        "action": "ADVISORY_ONLY" if decision.approved else "BLOCK",
+    }
 
 
 @app.post("/api/paper/execute")
