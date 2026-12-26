@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AILENE IV — Arbitrage Control</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 760px; margin: 3rem auto; padding: 0 1rem; }
+    .controls { display: flex; gap: 1rem; margin: 1.5rem 0; }
+    button { padding: .8rem 1.4rem; font-size: 1rem; cursor: pointer; }
+    #status { padding: 1rem; border: 1px solid #888; border-radius: .5rem; white-space: pre-wrap; }
+    .note { color: #555; }
+  </style>
+</head>
+<body>
+  <h1>AILENE IV Arbitrage Executor</h1>
+  <p class="note">Paper mode only. Gemini is an optional advisory agent; deterministic risk controls remain authoritative.</p>
+  <div class="controls">
+    <button id="start" type="button">Start arbitrage</button>
+    <button id="stop" type="button">Stop arbitrage</button>
+    <button id="refresh" type="button">Refresh status</button>
+  </div>
+  <pre id="status" role="status" aria-live="polite">Loading status…</pre>
+  <script type="module">
+    const output = document.querySelector("#status");
+    async function call(path, method = "GET") {
+      const response = await fetch(path, { method, headers: { "Content-Type": "application/json" } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || response.statusText);
+      output.textContent = JSON.stringify(data, null, 2);
+    }
+    document.querySelector("#start").addEventListener("click", () => call("/api/automation/start", "POST").catch(showError));
+    document.querySelector("#stop").addEventListener("click", () => call("/api/automation/stop", "POST").catch(showError));
+    document.querySelector("#refresh").addEventListener("click", () => call("/api/automation/status").catch(showError));
+    function showError(error) { output.textContent = "ERROR: " + error.message; }
+    call("/api/automation/status").catch(showError);
+  </script>
+</body>
+</html>

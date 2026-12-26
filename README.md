@@ -4,14 +4,6 @@ A modular cross-DEX arbitrage research and execution workspace. The repository i
 
 > **Status:** research scaffold. This is not a live trading release, audited strategy, or evidence of profitability.
 
-## Project goals
-
-- Separate market observations, opportunity math, risk decisions, and execution.
-- Keep NORMAL and ASHLYNN NSIS as operating profiles over the same risk controls.
-- Provide an independently testable risk gate and simulation-only execution ledger.
-- Keep DEX adapters and ERC-4337/Pimlico sponsorship behind explicit interfaces.
-- Default to no signing, no broadcast, and no real funds.
-
 ## Quick start
 
 ```bash
@@ -22,39 +14,32 @@ pytest
 uvicorn ailene.api:app --reload
 ```
 
-Wallet guard tests:
+## Start / Stop control
 
-```bash
-cd web
-npm test
-```
+Open `web/automation.html` from the same origin as the FastAPI service. The Start button arms the in-memory paper executor; Stop disarms it and rejects subsequent paper execution requests. API routes:
+
+- `GET /api/automation/status`
+- `POST /api/automation/start`
+- `POST /api/automation/stop`
+- `POST /api/automation/submit`
+
+The processor handles submitted market snapshots; it does not independently fetch exchange quotes or run a continuous trading loop. The controller is process-local and resets when the API process restarts.
+
+## Google Gemini advisory agent
+
+Set `GEMINI_API_KEY` in the deployment environment. The integration invokes Google's Gemini API to review each submitted opportunity. Gemini may veto a paper simulation but cannot override the deterministic risk gate. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable; otherwise the deterministic risk gate remains in force if no Gemini key is configured.
+
+This is a per-opportunity Gemini API call, not a persistent autonomous agent runtime. Google Workspace/Cloud APIs and autonomous multi-agent orchestration are not configured. See [Gemini automation notes](docs/GEMINI_AUTOMATION.md).
 
 ## Base Mainnet wallet boundary
 
-The optional browser-side wallet guard uses the OS-independent EIP-1193 provider interface and targets Base Mainnet (chain ID 8453 / `0x2105`). The expected MetaMask owner EOA is `0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1`.
-
-The smart-account contract address is a separate required value. The repository does not yet contain the authoritative Base smart-account address, implementation, or ABI, so on-chain owner verification remains blocked until those details are configured. The guard fails closed if any of them is missing or the contract-specific verifier does not confirm authorization.
-
-See [Base smart-account integration boundary](docs/BASE_SMART_ACCOUNT_INTEGRATION.md).
+The optional browser-side wallet guard uses EIP-1193 and targets Base Mainnet (chain ID 8453 / `0x2105`). The expected MetaMask owner EOA is `0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1`. The smart-account contract address, implementation, ABI, and real on-chain verifier are still required before owner verification can succeed.
 
 ## Safety boundary
 
-- `LIVE_TRADING_ENABLED=false` and `TRADING_MODE=paper` remain the operating defaults.
-- There is no private-key/seed-phrase loading or backend signing.
-- This wallet guard does not submit transactions or UserOperations.
-- Any future transaction must require explicit MetaMask approval.
-- Pimlico/ERC-4337 remains unimplemented pending verified account and EntryPoint details.
+- `TRADING_MODE=paper` and `LIVE_TRADING_ENABLED=false` remain mandatory defaults.
+- No private-key/seed-phrase loading, backend signing, UserOperation submission, or live order route exists.
+- The Start/Stop control only gates paper simulations. It is not a kill switch for external exchange systems.
+- The control endpoints have no authentication in this scaffold. Do not expose them publicly until authentication and authorization are added.
 - Never commit seed phrases, private keys, RPC credentials, or API keys.
 - Paper fills are simulations, not exchange fills. A positive displayed edge is not a guarantee of execution or profit.
-- Live execution requires independent security review and fork-based integration testing.
-
-## Operating profiles
-
-`NORMAL` and `ASHLYNN_NSIS` share the same risk gate. Profile selection cannot bypass position, daily-loss, slippage, or minimum-edge controls. M-311/NSIS research is optional and is not a required premise of trader execution.
-
-## Repository layout
-
-- `src/ailene/` — Python opportunity, risk, paper execution, and API modules.
-- `tests/` — Python regression tests.
-- `web/src/base-wallet.mjs` — EIP-1193 Base wallet identity/owner-verification guard.
-- `web/test/` — wallet guard tests.
