@@ -70,6 +70,7 @@ $("quote").onclick=async()=>{try{
    throw new Error("This connected wallet does not report EIP-7677 paymasterService support on Ethereum. Pimlico sponsorship cannot be requested through this wallet yet. No unsponsored fallback will be used.");
  const check=await api("/api/live/check-approval",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
  approvalData=check.approval||null;
+ const cancelData=check.cancel||null;
  quoteData=await api("/api/live/quote",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
  if(quoteData.routing&&quoteData.routing!=="CLASSIC")throw new Error("Uniswap returned "+quoteData.routing+" routing; this execution path accepts classic on-chain swaps only.");
  let signature=null;
@@ -80,6 +81,7 @@ $("quote").onclick=async()=>{try{
  const tx=swapData.swap||swapData.swapTransaction;
  if(!tx)throw new Error("Uniswap did not return swap transaction calldata.");
  const calls=[];
+ if(cancelData)calls.push(txCall(cancelData,"approval reset"));
  if(approvalData)calls.push(txCall(approvalData,"approval"));
  calls.push(txCall(tx,"swap"));
  const proxy=quoteData.paymaster_proxy;
@@ -93,7 +95,7 @@ $("quote").onclick=async()=>{try{
    outputToken:tokenOut,routing:quoteData.routing||"Uniswap classic",
    quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
    minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
-   approvalRequired:!!approvalData,atomicCalls:calls.length,
+   approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
    gasSponsor:"Pimlico via EIP-7677 paymasterService",
    quote:quoteData.quote,
    instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
