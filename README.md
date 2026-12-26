@@ -1,23 +1,8 @@
 # AILENE IV — Arbitrage Trader
 
-A modular cross-DEX arbitrage research and execution workspace. This first repository baseline is intentionally **paper-trading only**: it discovers candidate price differences from supplied market snapshots, estimates costs, applies independent risk gates, and records simulated fills.
+A modular cross-DEX arbitrage research and execution workspace. The repository is intentionally **paper-trading only**: it analyzes supplied market snapshots, estimates costs, applies deterministic risk checks, and records simulated trades.
 
-> **Status:** initial scaffold. This is not a live trading release, audited strategy, or evidence of profitability. Historical testing mentioned in project discussions has not yet been imported or independently verified in this repository.
-
-## Project goals
-
-- Separate market observations, opportunity math, risk decisions, and execution.
-- Keep NORMAL and ASHLYNN NSIS as operating profiles over the same risk controls.
-- Provide an independently testable risk gate and append-only paper-trade ledger.
-- Keep DEX adapters and ERC-4337/Pimlico sponsorship behind explicit interfaces.
-- Default to no signing, no broadcast, and no real funds.
-
-## Current implementation
-
-- Python core: normalized market snapshots, net-edge calculation, risk checks, and in-memory paper execution.
-- FastAPI service: health, opportunity analysis, and paper execution endpoints.
-- Unit tests for cost math, risk rejection, and paper execution.
-- Environment template contains no secrets.
+> **Status:** research scaffold. This is not a live trading release, audited strategy, or evidence of profitability.
 
 ## Quick start
 
@@ -29,34 +14,39 @@ pytest
 uvicorn ailene.api:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the local API docs.
+## Container deployment
+
+A Docker image build is included. Pull requests build the image; pushes to `main` publish it to GitHub Container Registry. See [container deployment instructions](docs/DEPLOYMENT.md). This publishes a container image only; a hosting provider must still be configured to run it.
+
+## Release preflight
+
+Use [the AILENE IV preflight checklist](docs/PREFLIGHT_CHECKLIST.md) as the release gate. It separates repository hygiene, CI, quote correctness, risk accounting, API security, wallet integration, and live-release requirements.
+
+## Private dashboard and control access
+
+Set a strong `AILENE_CONTROL_TOKEN` in the server environment. The dashboard prompts for it and sends it as a bearer token in the Authorization header. If it is not configured, protected endpoints fail closed. Use HTTPS and a secret manager outside localhost. See [control security and paper safeguards](docs/CONTROL_SECURITY.md).
+
+## Start / Stop control
+
+Open the dashboard from the same origin as the FastAPI service. Start arms the in-memory paper executor. Stop closes admission to new work and waits for in-flight simulations to finish. The controller is process-local and resets when the API process restarts.
+
+## Paper P&L status
+
+The current paper ledger is **not settlement-based**: it sums each trade's estimated opportunity profit when the paper trade is created. This is modeled opportunity P&L, not a realized or independently settled paper outcome. The ledger is in-memory and resets on process restart. Treat daily-loss accounting as provisional until explicit settlement records, persistence, and restart/concurrency tests are complete.
+
+## Google Gemini advisory and voice assistant
+
+Set `GEMINI_API_KEY` in the server environment. Gemini may veto a paper simulation but cannot override deterministic risk checks. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable. The voice endpoint is also protected by the control token. Browser speech recognition and speech synthesis provide the first voice interface; this is not native Gemini Live audio.
+
+## Base Mainnet wallet boundary
+
+The optional browser-side wallet guard targets Base Mainnet (chain ID 8453 / `0x2105`). The expected MetaMask owner EOA is `0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1`. The smart-account contract address, implementation, ABI, and real on-chain verifier are still required before owner verification can succeed.
 
 ## Safety boundary
 
-- `LIVE_TRADING_ENABLED` is hard-disabled in this baseline. There is no private-key loading, transaction signing, wallet connection, paymaster call, or on-chain submission path.
-- Do not put seed phrases, private keys, RPC secrets, API keys, or wallet credentials in source control.
-- Paper fills are simulations, not exchange fills. A displayed positive edge is not a guarantee that a route can be executed at that price.
-- Before any live integration: add chain- and pool-specific adapters, validate token decimals and pool fees, model gas and slippage conservatively, add nonce/reorg handling, obtain independent security review, and test on a fork/testnet.
-- Pimlico/ERC-4337 is a planned adapter boundary only; no UserOperation is currently built or submitted.
-
-## Operating profiles
-
-`NORMAL` and `ASHLYNN_NSIS` use the same risk gate. The profile is descriptive metadata and cannot bypass position, daily-loss, slippage, or minimum-edge checks. M-311/NSIS research is optional and is not required for this trader's execution logic.
-
-## Repository layout
-
-- `src/ailene/models.py` — market and trade data structures.
-- `src/ailene/engine.py` — deterministic opportunity math.
-- `src/ailene/risk.py` — independent risk checks.
-- `src/ailene/paper.py` — simulation-only execution ledger.
-- `src/ailene/api.py` — local FastAPI endpoints.
-- `tests/` — regression tests.
-
-## Next milestones
-
-1. Import and reconcile the historical test suite/results and the existing AILENE implementation.
-2. Add read-only market-data adapters with source timestamps and stale-data rejection.
-3. Add DEX-specific quote adapters and fork-based integration tests.
-4. Add a reviewed ERC-4337/Pimlico adapter in a separate, disabled-by-default package.
-5. Add a Next.js operator dashboard after API contracts stabilize.
-6. Only consider live execution after explicit approval and independent audit.
+- `TRADING_MODE=paper` and `LIVE_TRADING_ENABLED=false` remain mandatory defaults.
+- No private-key/seed-phrase loading, backend signing, UserOperation submission, or live order route exists.
+- Stop drains in-flight paper work; it is not a kill switch for external exchange systems.
+- Control endpoints require `AILENE_CONTROL_TOKEN`; never expose the service publicly without HTTPS and appropriate infrastructure controls.
+- Never commit seed phrases, private keys, RPC credentials, or API keys.
+- Paper fills are simulations, not exchange fills. A positive modeled edge is not a guarantee of execution or profit.

@@ -1,0 +1,11 @@
+{
+  "name": "ailene-iv-wallet-guard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
