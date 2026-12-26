@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AILENE IV — Live test console</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#10151d;color:#e8edf5}body{max-width:760px;margin:24px auto;padding:0 16px}
+main{background:#1a2330;border:1px solid #344256;border-radius:14px;padding:20px}
+h1{font-size:1.45rem;margin-top:0}label{display:block;margin:14px 0 6px;color:#b9c6d8}
+input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #52647c;background:#0e1621;color:#fff}
+button{margin:14px 8px 0 0;padding:12px 16px;border:0;border-radius:8px;background:#8ab4f8;color:#10151d;font-weight:700}
+button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d131c;padding:12px;border-radius:8px}
+.small{color:#a9b6c8;font-size:.9rem}.warning{color:#ffcf83}.ok{color:#9ee6b0}
+</style>
+</head>
+<body><main>
+<h1>AILENE IV — Ethereum live test</h1>
+<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico sponsorship is used only when the connected wallet explicitly reports EIP-7677 paymasterService support. No seed phrase or private key is requested.</p>
+<p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
+<label>AILENE operator token (from server environment)</label><input id="operator" type="password" autocomplete="off" placeholder="LIVE_OPERATOR_TOKEN">
+<label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
+<label>Output token address (Ethereum mainnet)</label><input id="tokenOut" value="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2">
+<button id="connect">Connect MetaMask</button><button id="quote" disabled>Get live quote</button><button id="submit" disabled>Review and broadcast</button>
+<p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
+</main>
+<script type="module">
+import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
+const $=id=>document.getElementById(id);
+let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
+let broadcastRequested=false;
+const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
+const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+function txCall(tx,label){
+ if(!tx||!tx.to||!tx.data)throw new Error("Uniswap did not return complete "+label+" transaction calldata.");
+ return {to:tx.to,data:tx.data,value:tx.value||"0x0"};
+}
+function confirmedStatus(s){
+ const v=s?.status;
+ return v==="CONFIRMED"||v==="FAILED"||v===200||v===400||v==="200"||v==="400";
+}
+function receiptSummary(s){
+ const receipts=Array.isArray(s?.receipts)?s.receipts:[];
+ return receipts.map(r=>({
+   transactionHash:r.transactionHash||r.transaction_hash||null,
+   status:r.status??null,
+   blockNumber:r.blockNumber??null,
+   explorer:r.transactionHash?"https://etherscan.io/tx/"+r.transactionHash:null
+ }));
+}
+$("connect").onclick=async()=>{try{
+ if(!window.ethereum)throw new Error("MetaMask was not detected. Open this page in a browser with MetaMask enabled.");
+ provider=window.ethereum;wallet=createWalletClient({transport:custom(provider)});
+ [address]=await wallet.requestAddresses();
+ const chainId=await wallet.getChainId();
+ if(chainId!==1)throw new Error("Switch MetaMask to Ethereum Mainnet (chain ID 1).");
+ $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
+ $("quote").disabled=false;
+ show("Wallet connected. No transaction has been sent.");
+}catch(e){show(e.message)}};
+$("quote").onclick=async()=>{try{
+ $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
+ if(!address)throw new Error("Connect MetaMask first.");
+ const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
+ if(!isAddress(tokenOut))throw new Error("Enter a valid output token address.");
+ const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x1"]]});
+ const c=caps?.["0x1"]||{};
+ if(c.atomic?.status!=="supported"&&c.atomic?.status!=="ready")
+   throw new Error("This MetaMask account does not report atomic wallet_sendCalls support on Ethereum. No transaction was sent.");
+ if(c.paymasterService?.supported!==true)
+   throw new Error("This connected wallet does not report EIP-7677 paymasterService support on Ethereum. Pimlico sponsorship cannot be requested through this wallet yet. No unsponsored fallback will be used.");
+ const check=await api("/api/live/check-approval",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
+ approvalData=check.approval||null;
+ const cancelData=check.cancel||null;
+ quoteData=await api("/api/live/quote",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
+ if(quoteData.routing&&quoteData.routing!=="CLASSIC")throw new Error("Uniswap returned "+quoteData.routing+" routing; this execution path accepts classic on-chain swaps only.");
+ let signature=null;
+ if(quoteData.permitData){
+   signature=await provider.request({method:"eth_signTypedData_v4",params:[address,JSON.stringify(quoteData.permitData)]});
+ }
+ swapData=await api("/api/live/swap",{quote:quoteData.quote,permit_data:quoteData.permitData||null,signature});
+ const tx=swapData.swap||swapData.swapTransaction;
+ if(!tx)throw new Error("Uniswap did not return swap transaction calldata.");
+ const calls=[];
+ if(cancelData)calls.push(txCall(cancelData,"approval reset"));
+ if(approvalData)calls.push(txCall(approvalData,"approval"));
+ calls.push(txCall(tx,"swap"));
+ const proxy=quoteData.paymaster_proxy;
+ if(!proxy?.expiry||!proxy?.signature)throw new Error("Server did not provide a valid short-lived Pimlico proxy authorization.");
+ paymasterUrl=location.origin+"/api/live/paymaster?expiry="+encodeURIComponent(proxy.expiry)+"&signature="+encodeURIComponent(proxy.signature);
+ window.__ailenePreparedCalls=calls;
+ const q=quoteData.quote||{};
+ show({
+   state:"PREPARED — NOT BROADCAST",
+   wallet:address,chain:"Ethereum Mainnet",input:"USDC "+amount,
+   outputToken:tokenOut,routing:quoteData.routing||"Uniswap classic",
+   quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
+   minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
+   approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
+   gasSponsor:"Pimlico via EIP-7677 paymasterService",
+   quote:quoteData.quote,
+   instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
+ });
+ $("submit").disabled=false;
+}catch(e){show("Quote/prepare failed: "+e.message)}finally{$("quote").disabled=false}};
+$("submit").onclick=async()=>{try{
+ if(broadcastRequested)throw new Error("This call batch was already accepted by MetaMask. Do not submit it again; check the batch status or transaction receipt.");
+ if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
+ const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Ethereum Mainnet, requesting Pimlico gas sponsorship? MetaMask will show the final request for your approval.");
+ if(!approved){show("Cancelled. No transaction was submitted.");return}
+ $("submit").disabled=true;
+ const sent=await provider.request({method:"wallet_sendCalls",params:[{
+   version:"2.0.0",from:address,chainId:"0x1",atomicRequired:true,
+   calls:window.__ailenePreparedCalls,
+   capabilities:{paymasterService:{url:paymasterUrl,context:{}}}
+ }]});
+ callBatchId=sent?.id||sent?.batchId||sent;
+ broadcastRequested=true;
+ show({state:"BROADCAST REQUEST ACCEPTED BY WALLET",batchId:callBatchId,
+   walletResponse:sent,note:"This confirms wallet acceptance only. Waiting for on-chain status and receipt."});
+ for(let i=0;i<60;i++){
+   await new Promise(r=>setTimeout(r,2000));
+   const s=await provider.request({method:"wallet_getCallsStatus",params:[callBatchId]});
+   const receipts=receiptSummary(s);
+   show({state:s.status==="CONFIRMED"||s.status===200||s.status==="200"?"CONFIRMED":s.status==="FAILED"||s.status===400||s.status==="400"?"FAILED":"PENDING",
+     batchId:callBatchId,status:s.status,atomic:s.atomic,receipts,
+     transactionLinks:receipts.map(r=>r.explorer).filter(Boolean),
+     detail:s});
+   if(confirmedStatus(s))break;
+ }
+}catch(e){
+ show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
+   batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
+}finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+</script></body></html>
