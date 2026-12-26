@@ -94,6 +94,13 @@ async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]
 
 async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
     require_live_configuration()
+    allowed_methods = {"pm_getPaymasterData", "pm_getPaymasterStubData"}
+    requests = payload if isinstance(payload, list) else [payload]
+    if not requests or any(
+        not isinstance(item, dict) or item.get("method") not in allowed_methods
+        for item in requests
+    ):
+        raise ValueError("Only Pimlico paymaster-data RPC methods are allowed through this proxy.")
     url = f"{PIMLICO_URL}?apikey={os.environ['PIMLICO_API_KEY']}"
     async with httpx.AsyncClient(timeout=25.0) as client:
         response = await client.post(url, json=payload)
