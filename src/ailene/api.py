@@ -15,7 +15,7 @@ from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
 from .voice_assistant import converse
 
-app = FastAPI(title="AILENE IV API", version="0.4.0", description="Paper-first arbitrage research API")
+app = FastAPI(title="AILENE IV API", version="0.4.1", description="Paper-first arbitrage research API")
 broker = PaperBroker()
 automation = AutomationController()
 limits = RiskLimits(
@@ -98,13 +98,19 @@ def analyze(request: OpportunityRequest):
         opportunity = analyze_opportunity(request)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    daily_pnl = broker.daily_simulated_pnl()
     decision = evaluate(
         opportunity,
         limits,
         estimated_slippage_bps=request.estimated_slippage_bps,
-        daily_pnl_usd=broker.daily_simulated_pnl(),
+        daily_pnl_usd=daily_pnl,
     )
-    return {"opportunity": opportunity, "risk": decision}
+    return {
+        "opportunity": opportunity,
+        "risk": decision,
+        "simulated_daily_pnl_usd": daily_pnl,
+        "note": "Analysis is advisory; final paper submission repeats risk evaluation atomically.",
+    }
 
 
 def _paper_process(request: OpportunityRequest, profile: TraderProfile):
@@ -126,17 +132,19 @@ def _paper_process(request: OpportunityRequest, profile: TraderProfile):
         if gemini.get("available") and gemini.get("approved") is not True:
             raise HTTPException(status_code=409, detail={"gemini": gemini, "message": "Gemini advisory gate declined the opportunity"})
 
-        daily_pnl = broker.daily_simulated_pnl()
-        decision = evaluate(
+        trade, decision, daily_pnl = broker.execute_with_risk(
             opportunity,
             limits,
             estimated_slippage_bps=request.estimated_slippage_bps,
-            daily_pnl_usd=daily_pnl,
             profile=profile,
         )
-        if not decision.approved:
-            raise HTTPException(status_code=409, detail={"approved": False, "reasons": decision.reasons, "simulated_daily_pnl_usd": str(daily_pnl)})
-        trade = broker.execute(opportunity, decision, profile)
+        if not decision.approved or trade is None:
+            raise HTTPException(status_code=409, detail={
+                "approved": False,
+                "reasons": decision.reasons,
+                "simulated_daily_pnl_usd": str(daily_pnl),
+                "projected_daily_pnl_usd": str(daily_pnl + opportunity.estimated_net_profit_usd),
+            })
         automation.record_processed()
         return {"trade": trade, "risk": decision, "gemini_advisory": gemini}
     finally:
