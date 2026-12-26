@@ -153,27 +153,15 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
-    # Fail closed: this endpoint currently lacks a server-issued, quote-bound
-    # risk authorization and durable daily-loss/duplicate ledger. A client-supplied
-    # quote is not proof that the live risk gate approved it.
+    # Fail closed: no server-issued quote-bound risk approval or durable
+    # daily-loss/duplicate ledger exists yet. A client quote is not authorization.
     raise HTTPException(
         status_code=503,
-        detail="Live swap construction is locked until quote-bound server risk approval and durable receipt/loss controls are deployed.",
+        detail=(
+            "Live swap construction is locked until quote-bound server risk "
+            "approval and durable receipt/loss controls are deployed."
+        ),
     )
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
-    payload: dict[str, Any] = {"quote": request.quote}
-    if request.permit_data is not None:
-        payload["permitData"] = request.permit_data
-    if request.signature is not None:
-        payload["signature"] = request.signature
-    try:
-        return await uniswap_post("swap", payload)
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
-    except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
 
 @app.post("/api/live/paymaster")
 async def live_paymaster_proxy(
