@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -168,7 +168,7 @@ async def live_swap_build(
 
 @app.post("/api/live/paymaster")
 async def live_paymaster_proxy(
-    payload: Any,
+    payload: Any = Body(...),
     expiry: int = Query(...),
     signature: str = Query(...),
 ):
