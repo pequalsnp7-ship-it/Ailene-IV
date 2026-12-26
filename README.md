@@ -20,7 +20,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
 pytest
-uvicorn ailene.api:app --reload
+uvicorn ailene.api:app --reload --env-file .env
 ```
 
 Paper API: `http://127.0.0.1:8000/docs`
