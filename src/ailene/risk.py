@@ -23,7 +23,7 @@ def evaluate(
     limits: RiskLimits,
     *,
     estimated_slippage_bps: Decimal,
-    realized_daily_pnl_usd: Decimal = Decimal("0"),
+    daily_pnl_usd: Decimal = Decimal("0"),
     profile: TraderProfile = TraderProfile.NORMAL,
 ) -> RiskDecision:
     # Profiles share this exact gate; profile cannot relax limits.
@@ -37,6 +37,6 @@ def evaluate(
         reasons.append("estimated slippage exceeds limit")
     if opportunity.net_edge_bps < limits.min_net_edge_bps:
         reasons.append("net edge is below minimum threshold")
-    if realized_daily_pnl_usd <= -limits.max_daily_loss_usd:
+    if daily_pnl_usd <= -limits.max_daily_loss_usd:
         reasons.append("daily loss limit reached")
     return RiskDecision(approved=not reasons, reasons=reasons)

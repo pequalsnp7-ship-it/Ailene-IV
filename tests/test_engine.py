@@ -75,3 +75,15 @@ def test_stale_quotes_are_rejected():
     decision = evaluate(opportunity, RiskLimits(), estimated_slippage_bps=Decimal("10"))
     assert opportunity.is_stale
     assert not decision.approved
+
+
+def test_daily_loss_limit_rejects_at_threshold():
+    opportunity = analyze_opportunity(request())
+    decision = evaluate(
+        opportunity,
+        RiskLimits(max_daily_loss_usd=Decimal("50")),
+        estimated_slippage_bps=Decimal("10"),
+        daily_pnl_usd=Decimal("-50"),
+    )
+    assert not decision.approved
+    assert "daily loss limit reached" in decision.reasons

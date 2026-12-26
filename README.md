@@ -14,32 +14,31 @@ pytest
 uvicorn ailene.api:app --reload
 ```
 
+## Private dashboard and control access
+
+Set a strong `AILENE_CONTROL_TOKEN` in the server environment. The dashboard prompts for it and sends it as a bearer token in the Authorization header. If it is not configured, protected endpoints fail closed. Use HTTPS and a secret manager outside localhost. See [control security and paper P&L safeguards](docs/CONTROL_SECURITY.md).
+
 ## Start / Stop control
 
-Open `web/automation.html` from the same origin as the FastAPI service. The Start button arms the in-memory paper executor; Stop disarms it and rejects subsequent paper execution requests. API routes:
+Open the dashboard from the same origin as the FastAPI service. Start arms the in-memory paper executor. Stop closes admission to new work and waits for in-flight simulations to finish. The controller is process-local and resets when the API process restarts.
 
-- `GET /api/automation/status`
-- `POST /api/automation/start`
-- `POST /api/automation/stop`
-- `POST /api/automation/submit`
+## Daily simulated P&L
 
-The processor handles submitted market snapshots; it does not independently fetch exchange quotes or run a continuous trading loop. The controller is process-local and resets when the API process restarts.
+The risk gate now receives the paper broker's current-UTC-day modeled P&L and rejects new submissions at the configured daily-loss threshold. This is estimated mark-to-model P&L, not realized exchange P&L, and the ledger is in-memory only.
 
-## Google Gemini advisory agent
+## Google Gemini advisory and voice assistant
 
-Set `GEMINI_API_KEY` in the deployment environment. The integration invokes Google's Gemini API to review each submitted opportunity. Gemini may veto a paper simulation but cannot override the deterministic risk gate. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable; otherwise the deterministic risk gate remains in force if no Gemini key is configured.
-
-This is a per-opportunity Gemini API call, not a persistent autonomous agent runtime. Google Workspace/Cloud APIs and autonomous multi-agent orchestration are not configured. See [Gemini automation notes](docs/GEMINI_AUTOMATION.md).
+Set `GEMINI_API_KEY` in the deployment environment. Gemini may veto a paper simulation but cannot override deterministic risk checks. Set `GEMINI_REQUIRED=true` to reject submissions when Gemini is unavailable. The voice endpoint is also protected by the control token. Browser speech recognition and speech synthesis provide the first voice interface; this is not native Gemini Live audio.
 
 ## Base Mainnet wallet boundary
 
-The optional browser-side wallet guard uses EIP-1193 and targets Base Mainnet (chain ID 8453 / `0x2105`). The expected MetaMask owner EOA is `0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1`. The smart-account contract address, implementation, ABI, and real on-chain verifier are still required before owner verification can succeed.
+The optional browser-side wallet guard targets Base Mainnet (chain ID 8453 / `0x2105`). The expected MetaMask owner EOA is `0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1`. The smart-account contract address, implementation, ABI, and real on-chain verifier are still required before owner verification can succeed.
 
 ## Safety boundary
 
 - `TRADING_MODE=paper` and `LIVE_TRADING_ENABLED=false` remain mandatory defaults.
 - No private-key/seed-phrase loading, backend signing, UserOperation submission, or live order route exists.
-- The Start/Stop control only gates paper simulations. It is not a kill switch for external exchange systems.
-- The control endpoints have no authentication in this scaffold. Do not expose them publicly until authentication and authorization are added.
+- Stop drains in-flight paper work; it is not a kill switch for external exchange systems.
+- Control endpoints require `AILENE_CONTROL_TOKEN`; never expose the service publicly without HTTPS and appropriate infrastructure controls.
 - Never commit seed phrases, private keys, RPC credentials, or API keys.
-- Paper fills are simulations, not exchange fills. A positive displayed edge is not a guarantee of execution or profit.
+- Paper fills are simulations, not exchange fills. A positive modeled edge is not a guarantee of execution or profit.
