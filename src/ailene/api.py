@@ -176,6 +176,8 @@ async def live_paymaster_proxy(
         raise HTTPException(status_code=401, detail="Expired or invalid paymaster proxy token.")
     try:
         status, result = await pimlico_proxy(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=f"Pimlico proxy failed: {exc}") from exc
     from fastapi.responses import JSONResponse
