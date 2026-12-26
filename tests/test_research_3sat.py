@@ -1,0 +1,38 @@
+import pytest
+
+from ailene.research_3sat import solve_3cnf, validate_3cnf, verify_assignment
+
+
+def test_sat_instance_returns_independently_verified_assignment():
+    cnf = [(1, 2, 3), (-1, 2), (-2, 3)]
+    assignment = solve_3cnf(cnf)
+    assert assignment is not None
+    assert verify_assignment(cnf, assignment)
+
+
+def test_unsat_unit_conflict_is_detected():
+    assert solve_3cnf([(1,), (-1,)]) is None
+
+
+def test_unsat_pigeonhole_style_small_formula():
+    # x and not-x are both required by the clauses.
+    assert solve_3cnf([(1, 2), (-1,), (-2,)]) is None
+
+
+def test_empty_formula_is_satisfiable():
+    assert solve_3cnf([]) == {}
+
+
+def test_rejects_non_3cnf_clause_width():
+    with pytest.raises(ValueError):
+        validate_3cnf([(1, 2, 3, 4)])
+
+
+def test_rejects_zero_literal():
+    with pytest.raises(ValueError):
+        validate_3cnf([(0, 1)])
+
+
+def test_partial_assignment_must_satisfy_every_clause():
+    assert not verify_assignment([(1, 2)], {1: False})
+    assert verify_assignment([(1, 2)], {1: True})
