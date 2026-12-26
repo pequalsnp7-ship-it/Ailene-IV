@@ -1,4 +1,5 @@
 import os
+from importlib.resources import files as resource_files
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -76,7 +77,8 @@ def health() -> dict[str, str | bool]:
 
 @app.get("/live")
 def live_console():
-    return FileResponse(Path(__file__).resolve().parents[2] / "web" / "live-test.html")
+    return FileResponse(str(resource_files("ailene").joinpath("static", "live-test.html")),
+                        media_type="text/html")
 
 
 @app.get("/api/live/status")
