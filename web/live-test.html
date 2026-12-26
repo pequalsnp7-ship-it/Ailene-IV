@@ -44,7 +44,7 @@ $("quote").onclick=async()=>{try{
  const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
  if(!isAddress(tokenOut))throw new Error("Enter a valid output token address.");
  const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x1"]]});
- const c=caps?.["0x1"]||caps?.["0x0"]||{};
+ const c={...(caps?.["0x0"]||{}),...(caps?.["0x1"]||{})};
  if(c.atomic?.status!=="supported"&&c.atomic?.status!=="ready")throw new Error("This MetaMask account does not report atomic wallet_sendCalls support on Ethereum.");
  if(c.paymasterService?.supported!==true)throw new Error("MetaMask did not report EIP-7677 paymasterService support on Ethereum. No unsponsored fallback will be used. Wallet integration must be enabled before a live sponsored swap.");
  const check=await api("/api/live/check-approval",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
