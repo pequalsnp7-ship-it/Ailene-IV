@@ -153,6 +153,13 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
+    # Fail closed: this endpoint currently lacks a server-issued, quote-bound
+    # risk authorization and durable daily-loss/duplicate ledger. A client-supplied
+    # quote is not proof that the live risk gate approved it.
+    raise HTTPException(
+        status_code=503,
+        detail="Live swap construction is locked until quote-bound server risk approval and durable receipt/loss controls are deployed.",
+    )
     if request.quote.get("chainId") not in (None, 1):
         raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
     payload: dict[str, Any] = {"quote": request.quote}
@@ -198,6 +205,30 @@ def analyze(request: OpportunityRequest):
         estimated_slippage_bps=request.estimated_slippage_bps,
     )
     return {"opportunity": opportunity, "risk": decision}
+
+
+@app.post("/api/helper/preflight")
+def helper_preflight(request: OpportunityRequest, profile: TraderProfile = TraderProfile.NORMAL):
+    """Read-only helper-agent risk preflight; never signs, broadcasts, or changes state."""
+    try:
+        opportunity = analyze_opportunity(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    decision = evaluate(
+        opportunity,
+        limits,
+        estimated_slippage_bps=request.estimated_slippage_bps,
+        profile=profile,
+    )
+    return {
+        "agent_mode": "READ_ONLY",
+        "can_sign": False,
+        "can_broadcast": False,
+        "profile": profile.value,
+        "opportunity": opportunity,
+        "risk": decision,
+        "action": "ADVISORY_ONLY" if decision.approved else "BLOCK",
+    }
 
 
 @app.post("/api/paper/execute")
