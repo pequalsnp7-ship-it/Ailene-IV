@@ -50,7 +50,9 @@ def test_risk_gate_rejects_position_above_limit():
 
 def test_profiles_cannot_bypass_same_risk_gate():
     opportunity = analyze_opportunity(request())
-    limits = RiskLimits(min_net_edge_bps=Decimal("80"))
+    # The evaluator allows equality at the configured minimum; set the
+    # threshold one basis point above the measured 80 bps to test rejection.
+    limits = RiskLimits(min_net_edge_bps=Decimal("81"))
     decisions = [
         evaluate(opportunity, limits, estimated_slippage_bps=Decimal("10"), profile=p)
         for p in TraderProfile
