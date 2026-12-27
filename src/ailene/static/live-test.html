@@ -174,7 +174,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">PREPARE SINGLE SWAP</button><p id="manualTradeHelp" class="small">This is a single-token swap, not an arbitrage trade. The cross-DEX scanner is not connected to execution yet. Review and approve each transaction in your wallet.</p>
+<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Execution console: this is a single-venue swap path. Cross-DEX arbitrage scanning and atomic two-leg execution are not yet connected.</p>
 <p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
@@ -474,16 +474,5 @@ $("submit").onclick=async()=>{try{
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
    batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
 }finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
-$("manualTrade").onclick=async()=>{
- const button=$("manualTrade");
- button.disabled=true;
- try{
-  if(!address)throw new Error("Connect MetaMask first.");
-  await $("quote").onclick();
-  if(!window.__ailenePreparedCalls?.length){show("Manual trade stopped: no valid fresh transaction was prepared. No transaction was sent.");return;}
-  await $("submit").onclick();
- }catch(e){show({state:"MANUAL TRADE NOT SUBMITTED",error:e.message});}
- finally{button.disabled=false;}
-};
 refreshServerStatus();
 </script></body></html>
