@@ -21,6 +21,7 @@ from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_rout
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
+from .rpc_providers import probe_rpc_providers
 from .live import (
     USDC_MAINNET,
     WETH_MAINNET,
@@ -125,6 +126,15 @@ class ProfitableRouteLaneInput(BaseModel):
 class ProfitableRouteScanRequest(BaseModel):
     lanes: list[ProfitableRouteLaneInput]
     eigenspace_basis: list[list[float]]
+
+
+class DexQuoteCompareRequest(BaseModel):
+    chain_id: int = Field(default=8453, ge=1)
+    token_in: str
+    token_out: str
+    amount: str
+    swapper: str | None = None
+    max_slippage: float = Field(default=0.005, gt=0, le=0.05)
 
 
 class LiveSwapRequest(BaseModel):
@@ -432,6 +442,85 @@ async def market_stream(
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
 
+
+
+@app.get("/api/rpc/status")
+async def rpc_provider_status(network: str = Query(default="base")):
+    """Probe independent public/keyed RPC providers for Base or Ethereum."""
+    network = network.lower().strip()
+    try:
+        return await probe_rpc_providers(network)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/dex/compare-quotes")
+async def compare_dex_quotes(request: DexQuoteCompareRequest):
+    """Compare Sushi and Uniswap exact-input quotes; this endpoint never submits a swap."""
+    if request.chain_id not in {1, 8453}:
+        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet (1) and Base (8453) are supported.")
+    address_pattern = r"0x[a-fA-F0-9]{40}"
+    if not re.fullmatch(address_pattern, request.token_in) or not re.fullmatch(address_pattern, request.token_out):
+        raise HTTPException(status_code=422, detail="token_in and token_out must be valid EVM addresses.")
+    if request.token_in.lower() == request.token_out.lower():
+        raise HTTPException(status_code=422, detail="Input and output tokens must differ.")
+    if not request.amount.isdigit() or int(request.amount) <= 0:
+        raise HTTPException(status_code=422, detail="amount must be a positive integer in token base units.")
+    if request.swapper and not re.fullmatch(address_pattern, request.swapper):
+        raise HTTPException(status_code=422, detail="swapper must be a valid EVM address.")
+    chain = "base" if request.chain_id == 8453 else "ethereum"
+
+    async def sushi_quote():
+        response = await _provider_client().get(
+            f"https://api.sushi.com/quote/v7/{request.chain_id}",
+            params={
+                "tokenIn": request.token_in,
+                "tokenOut": request.token_out,
+                "amount": request.amount,
+                "maxSlippage": str(request.max_slippage),
+            },
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def uniswap_quote():
+        if not os.getenv("UNISWAP_API_KEY"):
+            return {"available": False, "reason": "UNISWAP_API_KEY is not configured on the service."}
+        if not request.swapper:
+            return {"available": False, "reason": "A swapper wallet address is required by Uniswap's EVM quote API."}
+        payload = {
+            "type": "EXACT_INPUT",
+            "amount": request.amount,
+            "tokenInChainId": request.chain_id,
+            "tokenOutChainId": request.chain_id,
+            "tokenIn": request.token_in,
+            "tokenOut": request.token_out,
+            "swapper": request.swapper,
+            "slippageTolerance": request.max_slippage * 100,
+            "routingPreference": "BEST_PRICE",
+        }
+        return await uniswap_post("quote", payload)
+
+    async def capture(name, operation):
+        try:
+            return {"provider": name, "available": True, "quote": await operation()}
+        except Exception as exc:
+            return {"provider": name, "available": False, "error": str(exc)[:300]}
+
+    sushi, uniswap = await asyncio.gather(
+        capture("Sushi API v7", sushi_quote),
+        capture("Uniswap Trading API", uniswap_quote),
+    )
+    return {
+        "chain": chain,
+        "chain_id": request.chain_id,
+        "amount_in_base_units": request.amount,
+        "quote_only": True,
+        "transaction_submitted": False,
+        "quotes": [sushi, uniswap],
+        "note": "Quotes are estimates, not executable guarantees. Refresh and simulate both legs at the same block before M-311 profit evaluation.",
+    }
 
 
 # Public DEX market data — no wallet, operator token, or private API key.
