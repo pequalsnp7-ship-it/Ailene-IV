@@ -115,6 +115,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 .quote-status{display:inline-block;padding:4px 7px;border:1px solid #315b77;color:#8fdcff;font:10px 'DM Mono',monospace}
 .quote-status.bad{border-color:#78404a;color:#ff9aa4}
 @media(max-width:800px){.quote-controls,.quote-result-grid{grid-template-columns:1fr!important}}
+.quote-custom{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}.quote-custom input{width:100%}@media(max-width:800px){.quote-custom{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -160,8 +161,19 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
  <div class="panel-head"><h2><span class="live-dot"></span>Base executable quote coverage</h2><span class="mono" id="quoteCoverageStamp">UNQUOTED · READ ONLY</span></div>
  <p class="small">Compare fresh exact-input quotes from Uniswap, Sushi and Aerodrome for the selected Base token pair. This panel never submits a transaction. Aerodrome quotes require the configured quote endpoint; other venues remain visible in public pool discovery, where prices are indicative.</p>
  <div class="quote-controls" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end">
-  <div><label for="quoteTokenIn">Input asset</label><select id="quoteTokenIn" style="width:100%;padding:11px"><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option></select></div>
-  <div><label for="quoteTokenOut">Output asset</label><select id="quoteTokenOut" style="width:100%;padding:11px"><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option></select></div>
+  <div><label for="quoteTokenIn">Input asset</label><select id="quoteTokenIn" style="width:100%;padding:11px"><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
+  <div><label for="quoteTokenOut">Output asset</label><select id="quoteTokenOut" style="width:100%;padding:11px"><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
+
+ <div id="customQuoteIn" class="quote-custom" style="display:none;grid-column:1/-1">
+  <div><label for="quoteCustomInAddress">Custom input token contract</label><input id="quoteCustomInAddress" placeholder="0x…"></div>
+  <div><label for="quoteCustomInSymbol">Input symbol</label><input id="quoteCustomInSymbol" value="TOKEN" maxlength="16"></div>
+  <div><label for="quoteCustomInDecimals">Input decimals</label><input id="quoteCustomInDecimals" type="number" min="0" max="36" value="18"></div>
+ </div>
+ <div id="customQuoteOut" class="quote-custom" style="display:none;grid-column:1/-1">
+  <div><label for="quoteCustomOutAddress">Custom output token contract</label><input id="quoteCustomOutAddress" placeholder="0x…"></div>
+  <div><label for="quoteCustomOutSymbol">Output symbol</label><input id="quoteCustomOutSymbol" value="TOKEN" maxlength="16"></div>
+  <div><label for="quoteCustomOutDecimals">Output decimals</label><input id="quoteCustomOutDecimals" type="number" min="0" max="36" value="18"></div>
+ </div>
   <div><label for="quoteAmount">Exact input amount</label><input id="quoteAmount" value="100" inputmode="decimal" autocomplete="off"></div>
   <div><button type="button" id="compareQuotes" style="width:100%">Compare live quotes</button></div>
  </div>
@@ -266,6 +278,26 @@ const BASE_QUOTE_TOKENS={
  "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf":{symbol:"cbBTC",decimals:8},
  "0x940181a94a35a4569e4529a3cdfb74e38fd98631":{symbol:"AERO",decimals:18}
 };
+
+function selectedQuoteToken(side){
+ const select=$(side==="in"?"quoteTokenIn":"quoteTokenOut");
+ if(select.value!=="custom")return BASE_QUOTE_TOKENS[select.value.toLowerCase()];
+ const address=$(side==="in"?"quoteCustomInAddress":"quoteCustomOutAddress").value.trim();
+ const symbol=$(side==="in"?"quoteCustomInSymbol":"quoteCustomOutSymbol").value.trim().toUpperCase();
+ const decimals=Number($(side==="in"?"quoteCustomInDecimals":"quoteCustomOutDecimals").value);
+ if(!/^0x[a-fA-F0-9]{40}$/.test(address))throw new Error("Enter a valid 20-byte custom Base token address.");
+ if(!Number.isInteger(decimals)||decimals<0||decimals>36)throw new Error("Custom token decimals must be an integer from 0 to 36.");
+ if(!/^[A-Z0-9._-]{1,16}$/.test(symbol))throw new Error("Custom token symbol must be 1–16 letters, digits, dots, underscores or hyphens.");
+ return {address,symbol,decimals};
+}
+function syncCustomQuoteFields(){
+ $("customQuoteIn").style.display=$("quoteTokenIn").value==="custom"?"grid":"none";
+ $("customQuoteOut").style.display=$("quoteTokenOut").value==="custom"?"grid":"none";
+}
+$("quoteTokenIn").addEventListener("change",syncCustomQuoteFields);
+$("quoteTokenOut").addEventListener("change",syncCustomQuoteFields);
+syncCustomQuoteFields();
+
 function tokenAmountToBaseUnits(value,decimals){
  const raw=String(value).trim();
  if(!/^\\d+(?:\\.\\d+)?$/.test(raw))throw new Error("Enter a positive decimal amount.");
@@ -309,9 +341,9 @@ async function compareBaseQuotes(){
  button.disabled=true;stamp.textContent="REQUESTING PROVIDER QUOTES…";
  host.replaceChildren();
  try{
-  const inAddress=$("quoteTokenIn").value,outAddress=$("quoteTokenOut").value;
+  const inToken=selectedQuoteToken("in"),outToken=selectedQuoteToken("out");
+  const inAddress=inToken.address||$("quoteTokenIn").value,outAddress=outToken.address||$("quoteTokenOut").value;
   if(inAddress.toLowerCase()===outAddress.toLowerCase())throw new Error("Choose two different assets.");
-  const inToken=BASE_QUOTE_TOKENS[inAddress.toLowerCase()],outToken=BASE_QUOTE_TOKENS[outAddress.toLowerCase()];
   const amount=tokenAmountToBaseUnits($("quoteAmount").value,inToken.decimals);
   const body={chain_id:8453,token_in:inAddress,token_out:outAddress,amount,token_in_decimals:inToken.decimals,max_slippage:0.005};
   if(address)body.swapper=address;
