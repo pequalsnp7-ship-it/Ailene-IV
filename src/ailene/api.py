@@ -14,7 +14,8 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .engine import analyze_opportunity
+from .engine import analyze_opportunity, rank_m311_decisions
+from .m311_population import LANE_COUNT, M311Lane
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
@@ -94,6 +95,18 @@ limits = RiskLimits(
     max_slippage_bps=Decimal(os.getenv("MAX_SLIPPAGE_BPS", "50")),
     min_net_edge_bps=Decimal(os.getenv("MIN_NET_EDGE_BPS", "30")),
 )
+
+
+class M311LaneInput(BaseModel):
+    lane_id: int = Field(ge=0)
+    assignments: dict[int, bool] = Field(default_factory=dict)
+    eigenvector: list[float]
+
+
+class M311RankRequest(BaseModel):
+    clauses: list[list[int]]
+    lanes: list[M311LaneInput]
+    eigenspace_basis: list[list[float]]
 
 
 class LiveSwapRequest(BaseModel):
@@ -527,6 +540,22 @@ async def live_paymaster_proxy(
         raise HTTPException(status_code=502, detail=f"Pimlico proxy failed: {exc}") from exc
     from fastapi.responses import JSONResponse
     return JSONResponse(content=result, status_code=status)
+
+
+@app.post("/api/m311/rank")
+def m311_rank(request: M311RankRequest):
+    """Rank all 1,000 M-311 lanes using exact pruning and eigenspace participation."""
+    if len(request.lanes) != LANE_COUNT:
+        raise HTTPException(status_code=422, detail=f"Exactly {LANE_COUNT} M-311 lanes are required.")
+    try:
+        lanes = [
+            M311Lane(item.lane_id, item.assignments, tuple(item.eigenvector))
+            for item in request.lanes
+        ]
+        ranked = rank_m311_decisions(request.clauses, lanes, request.eigenspace_basis)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"lane_count": len(ranked), "ranked": ranked}
 
 
 @app.post("/api/opportunities/analyze")
