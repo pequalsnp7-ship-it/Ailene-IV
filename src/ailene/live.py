@@ -39,7 +39,7 @@ def live_is_configured() -> bool:
 def require_live_configuration() -> None:
     if not live_is_configured():
         raise LiveExecutionUnavailable(
-            "Live execution is disabled or missing LIVE_OPERATOR_TOKEN, UNISWAP_API_KEY, or PIMLICO_API_KEY."
+            "Live execution is disabled or missing operator, Uniswap, or Pimlico sponsorship configuration."
         )
 
 
