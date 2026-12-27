@@ -347,8 +347,10 @@ async function refreshServerStatus(){
  }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
 }
 function txCall(tx,label){
- if(!tx||!tx.to||!tx.data)throw new Error("Uniswap did not return complete "+label+" transaction calldata.");
- return {to:tx.to,data:tx.data,value:tx.value||"0x0"};
+ if(!tx||!tx.to||!tx.data)throw new Error("Provider did not return complete "+label+" transaction calldata.");
+ const rawValue=String(tx.value??"0");
+ const value=rawValue.startsWith("0x")?rawValue:"0x"+BigInt(rawValue).toString(16);
+ return {to:tx.to,data:tx.data,value};
 }
 function statusCode(status){
  if(typeof status==="number"&&Number.isFinite(status))return status;
