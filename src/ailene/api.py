@@ -414,7 +414,7 @@ async def market_stream(
     authorization: str | None = Header(default=None),
 ):
     """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
-    _operator(authorization)
+    _operator(authorization, request.chain_id)
     wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
 
     async def events():
