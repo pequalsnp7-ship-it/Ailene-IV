@@ -1,6 +1,6 @@
 # AILENE IV — Arbitrage Trader
 
-A modular cross-DEX arbitrage research and execution workspace. The baseline remains **paper-trading first**. A separate, explicitly enabled live-test path now supports Uniswap quote construction and MetaMask EIP-5792 wallet submission with a Pimlico paymaster proxy.
+A modular cross-DEX arbitrage research and execution workspace. The baseline remains **paper-trading first**. The public DEX market board is read-only and requires no wallet, operator token, or private API credentials. A separate, explicitly enabled execution path supports Uniswap quote construction and MetaMask wallet submission with a Pimlico paymaster proxy.
 
 > **Status:** live execution is opt-in and depends on wallet capability support. This is not an audited trading release or evidence of profitability.
 
@@ -29,11 +29,11 @@ Live operator console: `http://127.0.0.1:8000/live`
 
 ## Live-test setup
 
-The live path is disabled unless all of these server environment variables are configured:
+The wallet execution path is disabled unless all of these server environment variables are configured. These credentials are not used by the public DEX market board:
 
 - `LIVE_TRADING_ENABLED=true`
 - `LIVE_OPERATOR_TOKEN`: long random operator secret, entered into the local console at runtime.
-- `UNISWAP_API_KEY`: Uniswap Trading API key.
+- `UNISWAP_API_KEY`: Uniswap Trading API key (execution quote/build only; not needed for public DEX market data).
 - `PIMLICO_API_KEY`: Pimlico API key.
 
 Never put any of these secrets in source control or browser code. The Uniswap and Pimlico keys remain on the server. The paymaster URL given to the wallet is a five-minute, signed proxy URL; it does not expose the Pimlico key.
@@ -59,11 +59,11 @@ Pimlico sponsorship is separate from the USDC notional, Uniswap route fees, and 
 
 Run the console behind HTTPS and an authenticated operator-only deployment. The operator token protects quote/build endpoints; the short-lived paymaster proxy token limits the wallet-facing proxy URL. Do not expose this service as an unauthenticated public endpoint. Rotate API keys if they are ever disclosed.
 
-## Current implementation
+## Public DEX market data\n\n- `GET /api/dex/pools?network=base` returns public trending pools, price, liquidity, 24-hour volume and price-change data. Supported networks include Base and Ethereum.\n- `GET /api/dex/history?network=base&pool_address=0x...&timeframe=hour&aggregate=1&limit=48` returns historical OHLCV candles for a selected pool.\n- Both endpoints use the keyless GeckoTerminal Public API. They do not require a connected wallet, operator token, Uniswap API key, or Pimlico credentials.\n- Public pool data is provider-cached (approximately one minute) and subject to public rate limits; it is not a tick-by-tick execution quote. Historical candles describe the selected pool, not a consolidated token-wide price.\n\n## Current implementation
 
 - Python core: normalized market snapshots, net-edge calculation, risk checks, and in-memory paper execution.
 - FastAPI service: health, opportunity analysis, paper execution, and protected live-provider proxy endpoints.
-- Browser console: MetaMask wallet capability checks, Uniswap quote/approval/swap flow, Pimlico paymaster proxy, and wallet receipt polling.
+- Browser console: public GeckoTerminal DEX market board and historical pool candles; separately, MetaMask wallet capability checks, Uniswap quote/approval/swap flow, Pimlico paymaster proxy, and wallet receipt polling.
 - Unit tests for cost math, risk rejection, paper execution, and live input/token validation.
 
 ## Safety boundary
