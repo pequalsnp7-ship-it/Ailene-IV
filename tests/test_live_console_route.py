@@ -186,7 +186,57 @@ def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configu
     payload = response.json()
     assert payload["quote_only"] is True
     assert payload["transaction_submitted"] is False
-    assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap Trading API"]
-    assert all(item["available"] for item in payload["quotes"])
+    assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap Trading API", "Aerodrome Swap API"]
+    assert payload["quotes"][0]["available"] is True
+    assert payload["quotes"][1]["available"] is True
+    assert payload["quotes"][2]["available"] is False
+    assert "AERODROME_QUOTE_API_URL" in payload["quotes"][2]["reason"]
     assert payload["quotes"][0]["quote"]["assumedAmountOut"] == "40000000000000000"
     assert payload["quotes"][1]["quote"]["quote"]["output"]["amount"] == "41000000000000000"
+
+
+
+def test_aerodrome_quote_uses_base_units_and_optional_configured_endpoint(monkeypatch):
+    import ailene.api as api
+
+    monkeypatch.setenv("AERODROME_QUOTE_API_URL", "https://quicknode.example/addon/1051/v1/quote")
+    monkeypatch.delenv("UNISWAP_API_KEY", raising=False)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"output": {"amount_wei": "876388", "amount": 0.876388}}
+
+    class FakeClient:
+        async def get(self, url, params=None, headers=None):
+            if url.endswith("/quote"):
+                assert params["quotetarget"] == "base"
+                assert params["from_token"] == api.USDC_BASE
+                assert params["to_token"] == "0x940181a94A35A4569E4529A3CDfB74e38FD98631"
+                assert params["amount"] == "2"
+                assert params["slippage"] == "0.005"
+                return FakeResponse()
+            assert url.endswith("/quote/v7/8453")
+            return FakeResponse()
+
+        async def post(self, *args, **kwargs):
+            raise AssertionError("Uniswap should be unavailable without its API key")
+
+    monkeypatch.setattr(api, "_provider_client", lambda: FakeClient())
+    response = TestClient(api.app).post(
+        "/api/dex/compare-quotes",
+        json={
+            "chain_id": 8453,
+            "token_in": api.USDC_BASE,
+            "token_out": "0x940181a94A35A4569E4529A3CDfB74e38FD98631",
+            "amount": "2000000",
+            "token_in_decimals": 6,
+        },
+    )
+    assert response.status_code == 200
+    quotes = response.json()["quotes"]
+    aerodrome = next(item for item in quotes if item["provider"] == "Aerodrome Swap API")
+    assert aerodrome["available"] is True
+    assert aerodrome["quote"]["output"]["amount_wei"] == "876388"
