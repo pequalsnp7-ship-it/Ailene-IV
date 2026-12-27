@@ -32,6 +32,7 @@ def test_live_status_reports_missing_configuration_without_exposing_values(monke
     assert "LIVE_OPERATOR_TOKEN (32+ characters)" in payload["missing_configuration"]
     assert "UNISWAP_API_KEY" in payload["missing_configuration"]
     assert "PIMLICO_API_KEY" in payload["missing_configuration"]
+    assert "PIMLICO_SPONSORSHIP_POLICY_ID" in payload["missing_configuration"]
     assert "secret" not in str(payload).lower()
 
 
@@ -40,6 +41,7 @@ def test_live_status_reports_ready_when_all_required_settings_exist(monkeypatch)
     monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
     monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test-secret")
     monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test-secret")
+    monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_test_policy")
     response = TestClient(app).get("/api/live/status")
     assert response.status_code == 200
     assert response.json()["configured"] is True
