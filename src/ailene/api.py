@@ -171,67 +171,6 @@ def live_console():
                         media_type="text/html")
 
 
-@app.get("/api/agents/status")
-def agents_status() -> dict[str, Any]:
-    return dict(agent_pool)
-
-
-@app.put("/api/agents/count")
-async def set_agent_count(request: AgentPoolRequest, authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        agent_pool["requested_agents"] = request.agents
-        if agent_pool["running"]:
-            await _stop_agent_tasks()
-            await _start_agent_tasks(request.agents)
-    return dict(agent_pool)
-
-
-async def _stop_agent_tasks() -> None:
-    global agent_stop_event, agent_tasks
-    if agent_stop_event is not None:
-        agent_stop_event.set()
-    for task in agent_tasks:
-        task.cancel()
-    if agent_tasks:
-        await asyncio.gather(*agent_tasks, return_exceptions=True)
-    agent_tasks = []
-    agent_stop_event = None
-    agent_pool["active_agents"] = 0
-
-
-async def _start_agent_tasks(count: int) -> None:
-    global agent_stop_event, agent_tasks
-    agent_stop_event = asyncio.Event()
-    agent_tasks = [asyncio.create_task(_standby_agent(i + 1, agent_stop_event)) for i in range(count)]
-    agent_pool["active_agents"] = count
-
-
-@app.post("/api/agents/start")
-async def start_agents(authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        if not agent_pool["running"]:
-            await _start_agent_tasks(int(agent_pool["requested_agents"]))
-        agent_pool.update({
-            "running": True, "mode": "standby", "engine_ready": False,
-            "message": "Agent slots are running in standby. No market scanner or execution adapter is connected; no trades will be placed.",
-        })
-    return dict(agent_pool)
-
-
-@app.post("/api/agents/stop")
-async def stop_agents(authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        await _stop_agent_tasks()
-        agent_pool.update({
-            "running": False, "mode": "stopped", "engine_ready": False,
-            "message": "Agent pool stopped.",
-        })
-    return dict(agent_pool)
-
-
 @app.get("/api/live/status")
 def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
     """Expose chain-specific readiness and missing variable NAMES only."""
