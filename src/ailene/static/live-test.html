@@ -49,7 +49,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
 </head>
 <body>
 <header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">AUTONOMOUS MARKET INTELLIGENCE</div></div><div class="status-pill"><span class="live-dot"></span>LIVE DATA FEEDS</div></header>
-<section class="hero"><div><div class="eyebrow">MARKET OPERATIONS / ETHEREUM MAINNET</div><h1>From orbit<br>to the trading floor.</h1><p class="hero-copy">A real-time command view for digital asset markets. CoinGecko reference pricing. Uniswap executable quotes. Breaking crypto headlines. Proprietary execution logic stays server-side.</p></div><div class="hero-aside"><strong>MARKET INTELLIGENCE</strong>LIVE PRICE REFERENCE · ROUTE QUOTES<br>BREAKING NEWS · LOW-LATENCY UPDATES<br><span style="color:#65e4ff">PRIVATE BY DESIGN</span></div></section>
+<section class="hero"><div><div class="eyebrow">MARKET OPERATIONS / ETHEREUM MAINNET</div><h1>From orbit<br>to the trading floor.</h1><p class="hero-copy">A real-time command view for digital asset markets. CoinGecko reference pricing. Uniswap executable quotes. Breaking crypto headlines. Strategy internals are not exposed in the public dashboard.</p></div><div class="hero-aside"><strong>MARKET INTELLIGENCE</strong>LIVE PRICE REFERENCE · ROUTE QUOTES<br>BREAKING NEWS · LOW-LATENCY UPDATES<br><span style="color:#65e4ff">PRIVATE BY DESIGN</span></div></section>
 <section class="grid">
  <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Live market tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
  <div class="ticker-grid">
@@ -60,6 +60,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
  <div class="panel"><div class="panel-head"><h2>Breaking crypto wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
 </section>
 <main>
+<details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
 <p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
@@ -76,6 +77,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
 </section>
 <button id="connect">Connect MetaMask</button><button id="quote" disabled>Get live quote</button><button id="submit" disabled>Review and broadcast</button>
 <p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
+</div></details>
 </main>
 <script type="module">
 import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
@@ -150,13 +152,13 @@ async function refreshServerStatus(){
   const response=await fetch("/api/live/status",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
-  window.__ailenePolicyId=status.sponsorship_policy_id||null;
+  window.__ailenePolicyId=null;
   if(!status.configured){
-   show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",missingConfiguration:status.missing_configuration,
-    instruction:"Add the missing environment variables to the ailene-iv-live-console Render service, including a Pimlico sponsorship policy ID created in the Pimlico dashboard. Redeploy, then paste the LIVE_OPERATOR_TOKEN into this page. Secret values are never displayed here."});
+   show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
+    instruction:"Operator configuration is incomplete. Check private Render service settings. Secret values and internal configuration are never displayed in this dashboard."});
   }else{
-   show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",chain:status.chain,
-    instruction:"Connect MetaMask, paste the matching operator token, and request a fresh quote. No trade has been sent."});
+   show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",
+    instruction:"Connect the authorized wallet and request a fresh live quote. No trade has been sent."});
   }
  }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
 }
