@@ -74,4 +74,18 @@ def test_base_configuration_does_not_fall_back_to_ethereum_policy(monkeypatch):
 
     monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_ethereum_only")
     monkeypatch.delenv("PIMLICO_BASE_SPONSORSHIP_POLICY_ID", raising=False)
+    monkeypatch.delenv("PIMLICO_BASE_RPC_URL", raising=False)
     assert pimlico_policy_id(8453) == ""
+
+
+def test_live_swap_request_defaults_to_base():
+    from ailene.api import LiveSwapRequest, _validate_live_request
+    from ailene.live import USDC_BASE, WETH_BASE
+
+    request = LiveSwapRequest(wallet_address="0x" + "1" * 40)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
+    assert wallet == "0x" + "1" * 40
+    assert token_out == WETH_BASE
+    assert amount == "5000000"
+    assert chain_id == 8453
+    assert token_in == USDC_BASE
