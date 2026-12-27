@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
 .news-item{padding:12px 0;border-bottom:1px solid #1b2938}
 .news-item:last-child{border:0}.news-item a{color:#dce9f7;text-decoration:none;font-weight:600;line-height:1.45}
 .news-item a:hover{color:var(--cyan)}.news-meta{font:10px 'DM Mono',monospace;color:#788da4;margin-top:7px}
-.breaking{font:9px 'DM Mono',monospace;color:#fff;background:#a52d42;padding:4px 7px;border-radius:3px;margin-right:7px;letter-spacing:.1em}
+.breaking{font:9px 'DM Mono',monospace;color:#fff;background:#a52d42;padding:4px 7px;border-radius:3px;margin-right:7px;letter-spacing:.1em;animation:breakingFlash 1.15s steps(2,end) infinite}@keyframes breakingFlash{50%{background:#f04c60;box-shadow:0 0 15px #f04c6070}}
 .console{margin-top:22px}.console summary{cursor:pointer;color:#9cb1c7;font:11px 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase;padding:13px 0}
 .console-inner{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
 .agent-box{margin:22px 0;padding:16px;border:1px solid #34465b;border-radius:10px;background:#080e16}
@@ -152,7 +152,7 @@ async function refreshServerStatus(){
   const response=await fetch("/api/live/status",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
-  window.__ailenePolicyId=null;
+  window.__ailenePolicyId=status.sponsorship_policy_id||null;
   if(!status.configured){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
     instruction:"Operator configuration is incomplete. Check private Render service settings. Secret values and internal configuration are never displayed in this dashboard."});
