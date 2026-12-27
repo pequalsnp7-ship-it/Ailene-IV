@@ -83,6 +83,8 @@ input{border-radius:2px}
 #marketStatus{color:#91c8a4}
 @media(max-width:800px){body{padding:0 14px 44px}.hero{grid-template-columns:1fr}.hero>div:first-child{padding:22px 0 0}.hero-aside{min-height:190px}.floor-grid{grid-template-columns:1fr}.floor-card{min-height:190px}.floor-card img{min-height:190px}.floor-title{align-items:start;flex-direction:column}}
 
+
+#publicDexDesk table th,#publicDexDesk table td{border-bottom:1px solid #39372f;padding:10px 8px;text-align:left;white-space:nowrap}#publicDexDesk table tbody tr:hover{background:#242219}#publicDexDesk button{margin:0}
 </style>
 </head>
 <body>
@@ -99,6 +101,28 @@ input{border-radius:2px}
   <article class="floor-card"><img src="https://images.wsj.net/im-66634235?height=503&width=700" alt="CME futures traders using hand signals in the open outcry pit" loading="lazy"><div class="floor-caption"><span>CME · Futures trading pit · 2003</span><strong>S&amp;P-era futures floor action</strong></div></article>
  </div>
  <p class="photo-credit">Archival sources: Library of Congress / Wikimedia Commons (NYSE); SFGATE photo archive (NYMEX oil pit); Henry Lamborn’s 1981 COMEX gold-pit documentary (video thumbnail links to original film); Wall Street Journal archive (CME floor). <a href="https://commons.wikimedia.org/wiki/File:NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg" target="_blank" rel="noopener">NYSE archive record</a> · <a href="https://www.sfgate.com/business/article/Traders-miss-the-roar-of-the-pits-6076250.php" target="_blank" rel="noopener">NYMEX oil pit story</a> · <a href="https://www.youtube.com/watch?v=FZI1vWZFybw" target="_blank" rel="noopener">COMEX gold pit film</a> · <a href="https://www.wsj.com/finance/stocks/cme-chicago-futures-exchange-traders-lawsuit-40d29a7e" target="_blank" rel="noopener">CME floor archive</a>.</p>
+</section>
+
+
+<section class="panel" id="publicDexDesk" style="margin:20px 0">
+ <div class="panel-head"><h2><span class="live-dot"></span>Public DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
+ <p class="small">Keyless public pool information and historical candles. Read-only: no wallet connection, operator token, or private exchange credentials required. Provider data is cached and is not a tick-by-tick execution quote.</p>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0">
+  <label for="dexNetwork" style="margin:0">Network</label>
+  <select id="dexNetwork" style="width:auto;min-width:150px;padding:10px;background:#12120f;color:#f3efe3;border:1px solid #514b3b">
+   <option value="base" selected>Base</option><option value="eth">Ethereum</option><option value="arbitrum">Arbitrum</option><option value="optimism">Optimism</option><option value="polygon_pos">Polygon</option><option value="bsc">BNB Chain</option>
+  </select>
+  <button type="button" id="dexRefresh">Refresh public pools</button>
+ </div>
+ <div style="overflow:auto"><table id="dexPoolTable" style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:620px">
+  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>HISTORY</th></tr></thead>
+  <tbody id="dexPoolRows"><tr><td colspan="6" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
+ </table></div>
+ <div id="dexHistoryPanel" style="margin-top:18px;display:none">
+  <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
+  <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:520px"><thead><tr style="text-align:left;color:#d8cba9"><th>TIME</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="dexHistoryRows"></tbody></table></div>
+ </div>
+ <p class="photo-credit">Public data source: <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> · keyless public API · provider cache and rate limits apply.</p>
 </section>
 
 <section class="grid">
@@ -133,6 +157,44 @@ input{border-radius:2px}
 <script type="module">
 import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
 const $=id=>document.getElementById(id);
+
+async function loadPublicDexPools(){
+ const network=$("dexNetwork").value, rows=$("dexPoolRows"), stamp=$("publicDexStamp");
+ stamp.textContent="FETCHING PUBLIC DATA…";rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">Loading…</td></tr>';
+ try{
+  const response=await fetch("/api/dex/pools?network="+encodeURIComponent(network),{cache:"no-store"});
+  const packet=await response.json();if(!response.ok)throw new Error(packet.detail||"Public pool request failed");
+  rows.replaceChildren();
+  for(const pool of packet.pools||[]){
+   const tr=document.createElement("tr");
+   const cells=[pool.name||pool.address,pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
+   for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
+   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="View candles";
+   button.onclick=()=>loadPublicDexHistory(network,pool.address,pool.name||pool.address);action.append(button);tr.append(action);rows.append(tr);
+  }
+  if(!rows.children.length)rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">No pools returned for this network.</td></tr>';
+  stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+new Date(packet.data_timestamp).toLocaleTimeString();
+ }catch(error){rows.innerHTML='<tr><td colspan="6" class="warning" style="padding:12px"></td></tr>';rows.querySelector("td").textContent=error.message;stamp.textContent="PUBLIC FEED UNAVAILABLE";}
+}
+async function loadPublicDexHistory(network,address,name){
+ const panel=$("dexHistoryPanel"),rows=$("dexHistoryRows");panel.style.display="block";$("dexHistoryTitle").textContent=name+" · 48 hourly candles";rows.innerHTML='<tr><td colspan="6">Loading history…</td></tr>';
+ try{
+  const url="/api/dex/history?network="+encodeURIComponent(network)+"&pool_address="+encodeURIComponent(address)+"&timeframe=hour&aggregate=1&limit=48";
+  const response=await fetch(url,{cache:"no-store"}),packet=await response.json();if(!response.ok)throw new Error(packet.detail||"History request failed");
+  rows.replaceChildren();
+  for(const candle of (packet.candles||[]).slice().reverse()){
+   const tr=document.createElement("tr"),date=new Date(candle.timestamp*1000).toLocaleString();
+   for(const value of [date,...["open","high","low","close"].map(k=>Number(candle[k]).toLocaleString("en-US",{maximumFractionDigits:8})),money(Number(candle.volume_usd))]){
+    const td=document.createElement("td");td.textContent=value;tr.append(td);
+   }rows.append(tr);
+  }
+  if(!rows.children.length)rows.innerHTML='<tr><td colspan="6">No historical candles returned.</td></tr>';
+ }catch(error){rows.innerHTML='<tr><td colspan="6"></td></tr>';rows.querySelector("td").textContent=error.message;}
+}
+$("dexRefresh").addEventListener("click",loadPublicDexPools);
+$("dexNetwork").addEventListener("change",loadPublicDexPools);
+loadPublicDexPools();
+
 let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
 let broadcastRequested=false;
 const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
