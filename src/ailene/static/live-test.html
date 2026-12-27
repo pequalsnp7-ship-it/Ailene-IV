@@ -153,7 +153,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
   <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:520px"><thead><tr style="text-align:left;color:#d8cba9"><th>TIME</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="dexHistoryRows"></tbody></table></div>
  </div>
- <p class="photo-credit">Pool discovery: <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a> · multi-token Base pool discovery. Chart links open the pair source. Indicative prices are not executable quotes.</p>
+ <p class="photo-credit">Pool discovery: WETH, cbBTC, AERO, USDC, FAI and OVPP across discovered Base venues. <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a> · multi-token Base pool discovery. Chart links open the pair source. Indicative prices are not executable quotes.</p>
 </section>
 
 
@@ -230,8 +230,12 @@ function renderPublicDexPools(){
   const tr=document.createElement("tr");
   const cells=[pool.name||pool.address,pool.dex_id||"Unknown",pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
   for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
-  const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Open chart";
-  button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};action.append(button);tr.append(action);rows.append(tr);
+  const action=document.createElement("td"),button=document.createElement("button"),quoteButton=document.createElement("button");
+  button.type="button";button.textContent="Open chart";
+  button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};
+  quoteButton.type="button";quoteButton.textContent="Quote pair";quoteButton.style.marginRight="6px";
+  quoteButton.onclick=async()=>{quoteButton.disabled=true;try{await useDiscoveredPoolForQuote(pool);}catch(error){$("quoteCoverageStamp").textContent="TOKEN METADATA ERROR";$("quoteCoverageResults").textContent=error.message;}finally{quoteButton.disabled=false;}};
+  action.append(quoteButton,button);tr.append(action);rows.append(tr);
  }
  if(!rows.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="small";td.style.padding="12px";td.textContent=publicDexPoolCache.length?"No pools match the selected token/venue filter.":"No pools returned for this network.";tr.append(td);rows.append(tr);}
 }
@@ -272,6 +276,27 @@ $("dexPoolSearch").addEventListener("input",renderPublicDexPools);
 $("dexVenueFilter").addEventListener("change",renderPublicDexPools);
 loadPublicDexPools();
 
+
+
+async function useDiscoveredPoolForQuote(pool){
+ const base=pool.base_token||{},quote=pool.quote_token||{};
+ if(!base.address||!quote.address)throw new Error("The selected public pool did not include both token contract addresses.");
+ const metadata=await Promise.all([base.address,quote.address].map(async token=>{
+  const response=await fetch("/api/dex/token-decimals?token_address="+encodeURIComponent(token),{cache:"no-store"});
+  const packet=await response.json();if(!response.ok)throw new Error(packet.detail||"Token decimals lookup failed.");
+  return packet;
+ }));
+ $("quoteTokenIn").value="custom";$("quoteCustomInAddress").value=base.address;
+ $("quoteCustomInSymbol").value=String(base.symbol||"TOKEN").toUpperCase();
+ $("quoteCustomInDecimals").value=String(metadata[0].decimals);
+ $("quoteTokenOut").value="custom";$("quoteCustomOutAddress").value=quote.address;
+ $("quoteCustomOutSymbol").value=String(quote.symbol||"TOKEN").toUpperCase();
+ $("quoteCustomOutDecimals").value=String(metadata[1].decimals);
+ $("quoteAmount").value="1";
+ syncCustomQuoteFields();
+ $("quoteCoverageStamp").textContent="PAIR LOADED · "+(pool.name||"DISCOVERED POOL");
+ $("quoteCoverageDesk").scrollIntoView({behavior:"smooth",block:"start"});
+}
 
 const BASE_QUOTE_TOKENS={
  "0x833589fc6edb6e08f4c7c32d4f71b54bda02913":{symbol:"USDC",decimals:6},
