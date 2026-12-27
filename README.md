@@ -1,16 +1,15 @@
 # AILENE IV — Arbitrage Trader
 
-A modular cross-DEX arbitrage research and execution workspace. The baseline remains **paper-trading first**. The public DEX market board is read-only and requires no wallet, operator token, or private API credentials. A separate, explicitly enabled execution path supports Uniswap quote construction and MetaMask wallet submission with a Pimlico paymaster proxy.
+A live-market cross-DEX arbitrage and execution service. Simulation and paper-trading endpoints are not part of the runtime. The public DEX market board is read-only; live quote construction and wallet submission use Uniswap and a Pimlico paymaster proxy.
 
 > **Status:** live execution is opt-in and depends on wallet capability support. This is not an audited trading release or evidence of profitability.
 
 ## Project goals
 
 - Separate market observations, opportunity math, risk decisions, and execution.
-- Keep NORMAL and ASHLYNN NSIS as operating profiles over the same risk controls.
-- Provide an independently testable risk gate and append-only paper-trade ledger.
+- Separate market observations from executable quotes and confirmed wallet receipts.
 - Keep DEX adapters and ERC-4337/Pimlico sponsorship behind explicit interfaces.
-- Default to no signing, no broadcast, and no real funds.
+- Never represent a quote, route estimate, or wallet acceptance as a completed trade.
 
 ## Quick start
 
@@ -23,7 +22,7 @@ pytest
 uvicorn ailene.api:app --reload --env-file .env
 ```
 
-Paper API: `http://127.0.0.1:8000/docs`
+API documentation: `http://127.0.0.1:8000/docs`
 
 Live operator console: `http://127.0.0.1:8000/live`
 
@@ -61,10 +60,10 @@ Run the console behind HTTPS and an authenticated operator-only deployment. The 
 
 ## Public DEX market data\n\n- `GET /api/dex/pools?network=base` returns public trending pools, price, liquidity, 24-hour volume and price-change data. Supported networks include Base and Ethereum.\n- `GET /api/dex/history?network=base&pool_address=0x...&timeframe=hour&aggregate=1&limit=48` returns historical OHLCV candles for a selected pool.\n- Both endpoints use the keyless GeckoTerminal Public API. They do not require a connected wallet, operator token, Uniswap API key, or Pimlico credentials.\n- Public pool data is provider-cached (approximately one minute) and subject to public rate limits; it is not a tick-by-tick execution quote. Historical candles describe the selected pool, not a consolidated token-wide price.\n\n## Current implementation
 
-- Python core: normalized market snapshots, net-edge calculation, risk checks, and in-memory paper execution.
-- FastAPI service: health, opportunity analysis, paper execution, and protected live-provider proxy endpoints.
+- Python core: live market discovery, executable quote comparison, net-edge calculation, and wallet execution adapters.
+- FastAPI service: health, public DEX discovery, profitable-route ranking, and protected live-provider proxy endpoints.
 - Browser console: public GeckoTerminal DEX market board and historical pool candles; separately, MetaMask wallet capability checks, Uniswap quote/approval/swap flow, Pimlico paymaster proxy, and wallet receipt polling.
-- Unit tests for cost math, risk rejection, paper execution, and live input/token validation.
+- Unit tests for quote validation, route economics, and live input/token validation.
 
 ## Safety boundary
 
@@ -85,8 +84,6 @@ See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYN
 
 - `src/ailene/models.py` — market and trade data structures.
 - `src/ailene/engine.py` — deterministic opportunity math.
-- `src/ailene/risk.py` — independent paper-trading risk checks.
-- `src/ailene/paper.py` — simulation-only execution ledger.
 - `src/ailene/live.py` — Uniswap/Pimlico server-side provider proxy and validation.
 - `src/ailene/api.py` — FastAPI endpoints.
 - `web/live-test.html` — MetaMask operator console.
