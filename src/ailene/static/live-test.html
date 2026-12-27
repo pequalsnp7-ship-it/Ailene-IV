@@ -85,6 +85,24 @@ input{border-radius:2px}
 
 
 #publicDexDesk table th,#publicDexDesk table td{border-bottom:1px solid #39372f;padding:10px 8px;text-align:left;white-space:nowrap}#publicDexDesk table tbody tr:hover{background:#242219}#publicDexDesk button{margin:0}
+
+/* AILENE mission-control visual system */
+:root{--bg:#050912;--panel:#0b1422;--line:#1a3550;--muted:#8da7bd;--text:#e8f3ff;--cyan:#68d8ff;--green:#6ef0b5;--amber:#ffca78}
+body{max-width:1720px;padding:18px 30px 80px;background:radial-gradient(ellipse at 50% -25%,#173a59 0,transparent 48%),linear-gradient(180deg,#07111f 0%,#03070e 72%);font-family:Manrope,Arial,sans-serif;color:var(--text)}
+.topbar{border-color:#21415d}.brand{color:#75dcff}.status-pill{border-radius:3px;letter-spacing:.18em;background:#0a1b2b}
+.hero h1{font-family:Manrope,Arial,sans-serif;font-weight:800;letter-spacing:-.065em;text-transform:uppercase;font-size:clamp(2.6rem,6vw,5.8rem);line-height:.93}
+.hero-copy{font:15px/1.7 Manrope,Arial,sans-serif;color:#a8bed0}.hero .eyebrow{color:#77dfff}
+.hero-aside{border:1px solid #28506d;min-height:300px;background:linear-gradient(135deg,#06111ddd,#0b2b44aa),radial-gradient(circle at 70% 20%,#2875a766,transparent 44%),linear-gradient(145deg,#0c1e30,#030811);font:11px/1.9 'DM Mono',monospace;letter-spacing:.12em}
+.panel,.console-inner{background:linear-gradient(145deg,#0d1a2a,#07101c);border:1px solid #1c3c58;border-radius:5px;box-shadow:0 12px 40px #0007}
+h2{font:700 11px 'DM Mono',monospace;letter-spacing:.19em;color:#a9c7dc}
+.metric{background:#071321;border:1px solid #18364f;border-radius:4px}.metric .value{font-family:Manrope,Arial,sans-serif;font-weight:700}
+button{background:linear-gradient(135deg,#a4eaff,#4eb9e7);border:1px solid #65d5ff;border-radius:3px;color:#03111e;font:800 11px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+#manualTrade{background:linear-gradient(135deg,#8fffd0,#38c993);border-color:#67edb7;color:#03160f}
+input,select{background:#06111d!important;border:1px solid #28506d!important;color:#e9f6ff!important;border-radius:3px!important}
+#publicDexDesk table th,#publicDexDesk table td{border-color:#1a3852}#publicDexDesk table tbody tr:hover{background:#10263a}
+#missionArchive{margin:24px 0 18px}.archive-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:14px}.archive-head h2{font:800 24px Manrope,Arial,sans-serif;letter-spacing:-.04em;color:#eaf7ff;margin:0}.archive-empty{padding:22px;border:1px dashed #28506d;background:#071321;color:#8da7bd;font:12px 'DM Mono',monospace;line-height:1.8}.archive-row{display:grid;grid-template-columns:150px 1fr 120px;gap:12px;padding:12px 8px;border-bottom:1px solid #1a3852;font:11px 'DM Mono',monospace;overflow-wrap:anywhere}.archive-row a{color:#73dfff;text-decoration:none}.archive-row .archive-state{color:#6ef0b5;text-align:right}
+.rpc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.rpc-chip{padding:10px;background:#071321;border:1px solid #1a3852;font:10px 'DM Mono',monospace;color:#9db6c9}.rpc-chip strong{display:block;color:#eaf7ff;margin-bottom:5px}.rpc-chip.ok strong:before{content:'● ';color:#6ef0b5}.rpc-chip.bad strong:before{content:'● ';color:#ff7885}
+@media(max-width:800px){body{padding:10px 13px 50px}.rpc-grid{grid-template-columns:1fr 1fr}.archive-row{grid-template-columns:1fr}.archive-row .archive-state{text-align:left}.hero h1{font-size:clamp(2.3rem,12vw,4rem)}}
 </style>
 </head>
 <body>
@@ -133,6 +151,15 @@ input{border-radius:2px}
   <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
  </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
  <div class="panel"><div class="panel-head"><h2>Market news wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
+</section>
+
+<section class="panel" id="missionArchive">
+ <div class="archive-head"><div><div class="eyebrow">FLIGHT LOG · SETTLEMENT RECORDS</div><h2>Trade archive / history</h2><p class="small">Only wallet-confirmed on-chain receipts are archived here. Quotes, prepared calls and rejected trades are not fills.</p></div><span class="mono" id="archiveCount">0 VERIFIED RECEIPTS</span></div>
+ <div id="archiveRows"><div class="archive-empty">NO VERIFIED RECEIPTS IN THIS BROWSER YET<br>Confirmed transactions will appear here with chain, timestamp and explorer receipt.</div></div>
+</section>
+<section class="panel" id="rpcHealth" style="margin:18px 0;padding:18px">
+ <div class="panel-head"><h2>RPC TELEMETRY · BASE MAINNET</h2><span class="mono" id="rpcStamp">CHECKING PROVIDERS</span></div>
+ <div id="rpcProviders" class="rpc-grid"><div class="rpc-chip">Checking keyed primary and independent fallbacks…</div></div>
 </section>
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
@@ -201,6 +228,46 @@ const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"c
 const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
 const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
 const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
+const ARCHIVE_KEY="ailene.iv.verified.receipts.v1";
+function renderTradeArchive(){
+ const rows=$( "archiveRows"),items=JSON.parse(localStorage.getItem(ARCHIVE_KEY)||"[]");
+ $("archiveCount").textContent=items.length+" VERIFIED RECEIPTS";
+ if(!items.length){rows.innerHTML='<div class="archive-empty">NO VERIFIED RECEIPTS IN THIS BROWSER YET<br>Confirmed transactions will appear here with chain, timestamp and explorer receipt.</div>';return;}
+ rows.replaceChildren();
+ for(const item of items){
+  const row=document.createElement("div");row.className="archive-row";
+  const when=document.createElement("span");when.textContent=new Date(item.timestamp).toLocaleString();
+  const link=document.createElement("a");link.href=item.explorer;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.hash;
+  const state=document.createElement("span");state.className="archive-state";state.textContent=item.chain+" · CONFIRMED";
+  row.append(when,link,state);rows.append(row);
+ }
+}
+function archiveConfirmedReceipts(receipts,chain){
+ const items=JSON.parse(localStorage.getItem(ARCHIVE_KEY)||"[]");
+ for(const receipt of receipts||[]){
+  if(!receipt.transactionHash||items.some(x=>x.hash===receipt.transactionHash))continue;
+  const explorer=chain==="Base"?"https://basescan.org/tx/"+receipt.transactionHash:"https://etherscan.io/tx/"+receipt.transactionHash;
+  items.unshift({hash:receipt.transactionHash,chain,timestamp:new Date().toISOString(),explorer});
+ }
+ localStorage.setItem(ARCHIVE_KEY,JSON.stringify(items.slice(0,100)));
+ renderTradeArchive();
+}
+async function refreshRpcHealth(){
+ const stamp=$("rpcStamp"),host=$("rpcProviders");
+ try{
+  const response=await fetch("/api/rpc/status?network=base",{cache:"no-store"}),packet=await response.json();
+  if(!response.ok)throw new Error(packet.detail||"RPC status unavailable");
+  host.replaceChildren();
+  for(const provider of packet.providers||[]){
+   const chip=document.createElement("div");chip.className="rpc-chip "+(provider.ok?"ok":"bad");
+   const title=document.createElement("strong");title.textContent=provider.provider;
+   const detail=document.createElement("span");detail.textContent=provider.ok?"BLOCK "+(provider.block_number??"—")+" · "+provider.latency_ms+" ms":(provider.error||"OFFLINE").slice(0,100);
+   chip.append(title,detail);host.append(chip);
+  }
+  stamp.textContent=(packet.healthy_count||0)+" / "+(packet.providers||[]).length+" HEALTHY · "+new Date(packet.checked_at_epoch*1000).toLocaleTimeString();
+ }catch(error){stamp.textContent="RPC STATUS ERROR";host.textContent=error.message;}
+}
+renderTradeArchive();refreshRpcHealth();setInterval(refreshRpcHealth,30000);
 function startNewsWire(){
  const es=new EventSource("/api/news/stream");
  es.onopen=()=>{$("newsStatus").textContent="LIVE";};
@@ -398,6 +465,7 @@ $("submit").onclick=async()=>{try{
      transactionLinks:receipts.map(r=>r.explorer).filter(Boolean),
      receiptVerification:receipts.length?"Receipt data returned by wallet":"Wallet has not returned receipt details yet",
      detail:s});
+   if(confirmed)archiveConfirmedReceipts(receipts,"Ethereum");
    if(terminalStatus(s)||failed)break;
    if(i===59)show({state:"BROADCAST — CONFIRMATION TIMEOUT",batchId:callBatchId,status:s.status,
      note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in MetaMask."});
