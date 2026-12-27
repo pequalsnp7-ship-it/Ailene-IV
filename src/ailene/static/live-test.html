@@ -105,6 +105,16 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 #missionArchive{margin:24px 0 18px}.archive-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:14px}.archive-head h2{font:800 24px Manrope,Arial,sans-serif;letter-spacing:-.04em;color:#eaf7ff;margin:0}.archive-empty{padding:22px;border:1px dashed #28506d;background:#071321;color:#8da7bd;font:12px 'DM Mono',monospace;line-height:1.8}.archive-row{display:grid;grid-template-columns:150px 1fr 120px;gap:12px;padding:12px 8px;border-bottom:1px solid #1a3852;font:11px 'DM Mono',monospace;overflow-wrap:anywhere}.archive-row a{color:#73dfff;text-decoration:none}.archive-row .archive-state{color:#6ef0b5;text-align:right}
 .rpc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.rpc-chip{padding:10px;background:#071321;border:1px solid #1a3852;font:10px 'DM Mono',monospace;color:#9db6c9}.rpc-chip strong{display:block;color:#eaf7ff;margin-bottom:5px}.rpc-chip.ok strong:before{content:'● ';color:#6ef0b5}.rpc-chip.bad strong:before{content:'● ';color:#ff7885}
 @media(max-width:800px){body{padding:10px 13px 50px}.rpc-grid{grid-template-columns:1fr 1fr}.archive-row{grid-template-columns:1fr}.archive-row .archive-state{text-align:left}.hero h1{font-size:clamp(2.3rem,12vw,4rem)}}
+
+.quote-result{background:#071321;border:1px solid #1a3852;padding:14px;min-width:0}
+.quote-result h3{font:700 12px 'DM Mono',monospace;color:#d7eaff;margin:0 0 10px;letter-spacing:.1em}
+.quote-result .quote-value{font:700 23px Manrope,Arial,sans-serif;color:#f0f8ff;overflow-wrap:anywhere;margin:8px 0}
+.quote-result .quote-meta{font:11px 'DM Mono',monospace;color:#9bb2c7;line-height:1.7}
+.quote-result details{margin-top:10px}.quote-result summary{cursor:pointer;color:#70dfff;font:10px 'DM Mono',monospace}
+.quote-result pre{max-height:260px;overflow:auto;font-size:10px}
+.quote-status{display:inline-block;padding:4px 7px;border:1px solid #315b77;color:#8fdcff;font:10px 'DM Mono',monospace}
+.quote-status.bad{border-color:#78404a;color:#ff9aa4}
+@media(max-width:800px){.quote-controls,.quote-result-grid{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
@@ -145,6 +155,21 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
  <p class="photo-credit">Pool discovery: <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a> · multi-token Base pool discovery. Chart links open the pair source. Indicative prices are not executable quotes.</p>
 </section>
 
+
+<section class="panel" id="quoteCoverageDesk" style="margin:20px 0">
+ <div class="panel-head"><h2><span class="live-dot"></span>Base executable quote coverage</h2><span class="mono" id="quoteCoverageStamp">UNQUOTED · READ ONLY</span></div>
+ <p class="small">Compare fresh exact-input quotes from Uniswap and Sushi for the selected Base token pair. This panel never submits a transaction. Aerodrome and additional venues remain visible in the public pool-discovery board below/above; discovery prices are not executable quotes.</p>
+ <div class="quote-controls" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end">
+  <div><label for="quoteTokenIn">Input asset</label><select id="quoteTokenIn" style="width:100%;padding:11px"><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option></select></div>
+  <div><label for="quoteTokenOut">Output asset</label><select id="quoteTokenOut" style="width:100%;padding:11px"><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option></select></div>
+  <div><label for="quoteAmount">Exact input amount</label><input id="quoteAmount" value="100" inputmode="decimal" autocomplete="off"></div>
+  <div><button type="button" id="compareQuotes" style="width:100%">Compare live quotes</button></div>
+ </div>
+ <div class="small" id="quoteWalletNote" style="margin-top:10px">Sushi quotes are available without a wallet. Uniswap quotes use the connected wallet address when available.</div>
+ <div id="quoteCoverageResults" class="quote-result-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px">
+  <div class="archive-empty">Choose a pair and compare providers. Quotes are estimates and do not authorize execution.</div>
+ </div>
+</section>
 <section class="grid">
  <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Digital-asset execution tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
  <div class="ticker-grid">
@@ -215,6 +240,76 @@ async function loadPublicDexHistory(network,address,name){
 $("dexRefresh").addEventListener("click",loadPublicDexPools);
 $("dexNetwork").addEventListener("change",loadPublicDexPools);
 loadPublicDexPools();
+
+
+const BASE_QUOTE_TOKENS={
+ "0x833589fc6edb6e08f4c7c32d4f71b54bda02913":{symbol:"USDC",decimals:6},
+ "0x4200000000000000000000000000000000000006":{symbol:"WETH",decimals:18},
+ "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf":{symbol:"cbBTC",decimals:8},
+ "0x940181a94a35a4569e4529a3cdfb74e38fd98631":{symbol:"AERO",decimals:18}
+};
+function tokenAmountToBaseUnits(value,decimals){
+ const raw=String(value).trim();
+ if(!/^\\d+(?:\\.\\d+)?$/.test(raw))throw new Error("Enter a positive decimal amount.");
+ const [whole,fraction=""]=raw.split(".");
+ if(fraction.length>decimals)throw new Error("Amount has more decimal places than the selected token supports.");
+ const units=BigInt(whole)*10n**BigInt(decimals)+BigInt((fraction+"0".repeat(decimals)).slice(0,decimals)||"0");
+ if(units<=0n)throw new Error("Input amount must be greater than zero.");
+ return units.toString();
+}
+function formatBaseUnits(value,decimals){
+ try{
+  const n=BigInt(String(value));const scale=10n**BigInt(decimals);
+  const whole=n/scale;const fraction=(n%scale).toString().padStart(decimals,"0").replace(/0+$/,"");
+  return whole.toString()+(fraction?"."+fraction.slice(0,8):"");
+ }catch(_){return "—";}
+}
+function extractQuoteOutput(packet){
+ const q=packet?.quote||packet||{};
+ return q.output?.amount??q.assumedAmountOut??q.amountOut??q.outputAmount??q.route?.amountOut??q.amount_out??null;
+}
+function renderQuoteCard(item,outToken){
+ const card=document.createElement("article");card.className="quote-result";
+ const title=document.createElement("h3");title.textContent=item.provider||"Quote provider";card.append(title);
+ const status=document.createElement("span");status.className="quote-status"+(item.available?"":" bad");status.textContent=item.available?"QUOTE RETURNED":"UNAVAILABLE";card.append(status);
+ const value=document.createElement("div");value.className="quote-value";
+ const raw=item.available?extractQuoteOutput(item.quote):null;
+ value.textContent=raw!=null?formatBaseUnits(raw,outToken.decimals)+" "+outToken.symbol:"No output amount returned";card.append(value);
+ const meta=document.createElement("div");meta.className="quote-meta";
+ const details=item.quote||{};
+ const statusText=details.status||details.routing||details.route?.protocol||"Provider response received";
+ meta.textContent=item.available?String(statusText)+" · Base 8453"+(details.gasFee?" · gas estimate "+details.gasFee:""):(item.error||details.reason||"Provider unavailable");
+ card.append(meta);
+ if(item.quote){
+  const disclosure=document.createElement("details"),summary=document.createElement("summary"),pre=document.createElement("pre");
+  summary.textContent="INSPECT FULL PROVIDER RESPONSE";pre.textContent=JSON.stringify(item.quote,null,2);disclosure.append(summary,pre);card.append(disclosure);
+ }
+ return card;
+}
+async function compareBaseQuotes(){
+ const button=$("compareQuotes"),host=$("quoteCoverageResults"),stamp=$("quoteCoverageStamp");
+ button.disabled=true;stamp.textContent="REQUESTING PROVIDER QUOTES…";
+ host.replaceChildren();
+ try{
+  const inAddress=$("quoteTokenIn").value,outAddress=$("quoteTokenOut").value;
+  if(inAddress.toLowerCase()===outAddress.toLowerCase())throw new Error("Choose two different assets.");
+  const inToken=BASE_QUOTE_TOKENS[inAddress.toLowerCase()],outToken=BASE_QUOTE_TOKENS[outAddress.toLowerCase()];
+  const amount=tokenAmountToBaseUnits($("quoteAmount").value,inToken.decimals);
+  const body={chain_id:8453,token_in:inAddress,token_out:outAddress,amount,max_slippage:0.005};
+  if(address)body.swapper=address;
+  const response=await fetch("/api/dex/compare-quotes",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),cache:"no-store"});
+  const packet=await response.json();if(!response.ok)throw new Error(packet.detail||"Quote comparison failed.");
+  const heading=document.createElement("div");heading.className="small";heading.style.gridColumn="1/-1";
+  heading.textContent=inToken.symbol+" "+$("quoteAmount").value+" → "+outToken.symbol+" · Base mainnet · "+new Date().toLocaleTimeString()+" · "+(packet.transaction_submitted?"transaction submitted":"quote only; no transaction submitted");
+  host.append(heading);
+  for(const item of packet.quotes||[])host.append(renderQuoteCard(item,outToken));
+  const note=document.createElement("div");note.className="small";note.style.gridColumn="1/-1";note.textContent=packet.note||"Provider quotes are indicative; re-quote and simulate immediately before any execution.";host.append(note);
+  stamp.textContent="UPDATED · "+new Date().toLocaleTimeString();
+ }catch(error){
+  const failure=document.createElement("div");failure.className="archive-empty";failure.textContent="QUOTE COMPARISON FAILED · "+error.message;host.append(failure);stamp.textContent="QUOTE ERROR";
+ }finally{button.disabled=false;}
+}
+$("compareQuotes").addEventListener("click",compareBaseQuotes);
 
 let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
 let broadcastRequested=false;
