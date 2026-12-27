@@ -9,6 +9,7 @@ import hmac
 import os
 import re
 import time
+from urllib.parse import parse_qs, urlparse
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -18,6 +19,32 @@ USDC_MAINNET = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 WETH_MAINNET = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
 UNISWAP_URL = "https://trade-api.gateway.uniswap.org/v1"
 PIMLICO_URL = "https://api.pimlico.io/v2/1/rpc"
+
+
+def pimlico_rpc_url() -> str:
+    """Use the configured Pimlico RPC bundle URL, or build it from its API key."""
+    configured = os.getenv("PIMLICO_RPC_URL", "").strip()
+    if configured:
+        parsed = urlparse(configured)
+        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/1/rpc":
+            raise LiveExecutionUnavailable("PIMLICO_RPC_URL must be a Pimlico Ethereum Mainnet RPC URL.")
+        if not parse_qs(parsed.query).get("apikey"):
+            raise LiveExecutionUnavailable("PIMLICO_RPC_URL is missing its API key.")
+        return configured
+    api_key = os.getenv("PIMLICO_API_KEY", "")
+    if not api_key:
+        raise LiveExecutionUnavailable("Pimlico RPC bundle or API key is not configured.")
+    return f"{PIMLICO_URL}?apikey={api_key}"
+
+
+def pimlico_policy_id() -> str:
+    configured = os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID", "").strip()
+    if configured:
+        return configured
+    rpc_url = os.getenv("PIMLICO_RPC_URL", "").strip()
+    if rpc_url:
+        return parse_qs(urlparse(rpc_url).query).get("sponsorshipPolicyId", [""])[0]
+    return ""
 
 
 class LiveExecutionUnavailable(RuntimeError):
@@ -31,8 +58,8 @@ def live_is_configured() -> bool:
         and len(operator_token) >= 32
         and operator_token != "replace-with-a-long-random-secret"
         and bool(os.getenv("UNISWAP_API_KEY"))
-        and bool(os.getenv("PIMLICO_API_KEY"))
-        and bool(os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID"))
+        and bool(os.getenv("PIMLICO_API_KEY") or os.getenv("PIMLICO_RPC_URL"))
+        and bool(pimlico_policy_id())
     )
 
 
@@ -101,7 +128,7 @@ async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
     require_live_configuration()
     allowed_methods = {"pm_getPaymasterData", "pm_getPaymasterStubData"}
     requests = payload if isinstance(payload, list) else [payload]
-    policy_id = os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID", "")
+    policy_id = pimlico_policy_id()
     if not policy_id:
         raise LiveExecutionUnavailable("PIMLICO_SPONSORSHIP_POLICY_ID is required for sponsored gas.")
     if not requests:
@@ -120,7 +147,7 @@ async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
             raise ValueError("Pimlico sponsorship context must be an object.")
         if context.get("sponsorshipPolicyId") != policy_id:
             raise ValueError("Request does not use the configured Pimlico sponsorship policy.")
-    url = f"{PIMLICO_URL}?apikey={os.environ['PIMLICO_API_KEY']}"
+    url = pimlico_rpc_url()
     async with httpx.AsyncClient(timeout=25.0) as client:
         response = await client.post(url, json=payload)
         try:
