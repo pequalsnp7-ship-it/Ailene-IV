@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from .engine import analyze_opportunity
@@ -73,6 +73,13 @@ def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str]:
 @app.get("/health")
 def health() -> dict[str, str | bool]:
     return {"status": "ok", "mode": "paper", "live_trading_enabled": live_is_configured()}
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/dashboard", include_in_schema=False)
+def live_dashboard_redirect():
+    """Make the service URL and /dashboard open the actual live console."""
+    return RedirectResponse(url="/live", status_code=307)
 
 
 @app.get("/live")
