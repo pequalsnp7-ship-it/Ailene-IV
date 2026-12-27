@@ -159,10 +159,10 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 
 <section class="panel" id="quoteCoverageDesk" style="margin:20px 0">
  <div class="panel-head"><h2><span class="live-dot"></span>Base executable quote coverage</h2><span class="mono" id="quoteCoverageStamp">UNQUOTED · READ ONLY</span></div>
- <p class="small">Compare fresh exact-input quotes from Uniswap, Sushi and Aerodrome for the selected Base token pair. This panel never submits a transaction. Aerodrome quotes require the configured quote endpoint; other venues remain visible in public pool discovery, where prices are indicative.</p>
+ <p class="small">Compare fresh exact-input quotes from Uniswap V3/V4, Sushi, Aerodrome and PancakeSwap for the selected Base token pair. This panel never submits a transaction. Aerodrome quotes require the configured quote endpoint; other venues remain visible in public pool discovery, where prices are indicative.</p>
  <div class="quote-controls" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end">
-  <div><label for="quoteTokenIn">Input asset</label><select id="quoteTokenIn" style="width:100%;padding:11px"><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
-  <div><label for="quoteTokenOut">Output asset</label><select id="quoteTokenOut" style="width:100%;padding:11px"><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
+  <div><label for="quoteTokenIn">Input asset</label><select id="quoteTokenIn" style="width:100%;padding:11px"><option value="0x4200000000000000000000000000000000000006" selected>WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
+  <div><label for="quoteTokenOut">Output asset</label><select id="quoteTokenOut" style="width:100%;padding:11px"><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf" selected>cbBTC · 8 decimals</option><option value="0x4200000000000000000000000000000000000006">WETH · 18 decimals</option><option value="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913">USDC · 6 decimals</option><option value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf">cbBTC · 8 decimals</option><option value="0x940181a94A35A4569E4529A3CDfB74e38FD98631">AERO · 18 decimals</option><option value="custom">Custom Base token…</option></select></div>
 
  <div id="customQuoteIn" class="quote-custom" style="display:none;grid-column:1/-1">
   <div><label for="quoteCustomInAddress">Custom input token contract</label><input id="quoteCustomInAddress" placeholder="0x…"></div>
@@ -174,8 +174,9 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <div><label for="quoteCustomOutSymbol">Output symbol</label><input id="quoteCustomOutSymbol" value="TOKEN" maxlength="16"></div>
   <div><label for="quoteCustomOutDecimals">Output decimals</label><input id="quoteCustomOutDecimals" type="number" min="0" max="36" value="18"></div>
  </div>
-  <div><label for="quoteAmount">Exact input amount</label><input id="quoteAmount" value="100" inputmode="decimal" autocomplete="off"></div>
+  <div><label for="quoteAmount">Exact input amount</label><input id="quoteAmount" value="0.1" inputmode="decimal" autocomplete="off"></div>
   <div><button type="button" id="compareQuotes" style="width:100%">Compare live quotes</button></div>
+  <div style="grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="small">Priority pairs:</span><button type="button" id="pairWethCbBtc">WETH → cbBTC</button><button type="button" id="pairWethFai">WETH → FAI</button><button type="button" id="pairWethOvpp">WETH → OVPP</button></div>
  </div>
  <div class="small" id="quoteWalletNote" style="margin-top:10px">Sushi and Aerodrome read-only quotes do not require a wallet. Uniswap quotes use the connected wallet address when available; each provider reports its own availability.</div>
  <div id="quoteCoverageResults" class="quote-result-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px">
@@ -316,7 +317,7 @@ function formatBaseUnits(value,decimals){
 }
 function extractQuoteOutput(packet){
  const q=packet?.quote||packet||{};
- return q.output?.amount_wei??q.output?.amount??q.assumedAmountOut??q.amountOut??q.outputAmount??q.route?.amountOut??q.amount_out??null;
+ return q.output?.amount_wei??q.output?.amount??q.assumedAmountOut??q.amountOut??q.outputAmount??q.trade?.outputAmount??q.route?.amountOut??q.amount_out??null;
 }
 function renderQuoteCard(item,outToken){
  const card=document.createElement("article");card.className="quote-result";
@@ -360,6 +361,25 @@ async function compareBaseQuotes(){
  }finally{button.disabled=false;}
 }
 $("compareQuotes").addEventListener("click",compareBaseQuotes);
+
+function setPriorityPair(kind){
+ $("quoteTokenIn").value="0x4200000000000000000000000000000000000006";
+ if(kind==="cbBTC"){
+  $("quoteTokenOut").value="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf";
+  $("quoteAmount").value="0.1";
+ }else{
+  $("quoteTokenOut").value="custom";
+  $("quoteCustomOutSymbol").value=kind.toUpperCase();
+  $("quoteCustomOutAddress").value="";
+  $("quoteCustomOutDecimals").value="18";
+  $("quoteAmount").value="0.1";
+ }
+ syncCustomQuoteFields();
+}
+$("pairWethCbBtc").addEventListener("click",()=>setPriorityPair("cbBTC"));
+$("pairWethFai").addEventListener("click",()=>setPriorityPair("FAI"));
+$("pairWethOvpp").addEventListener("click",()=>setPriorityPair("OVPP"));
+
 
 let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
 let broadcastRequested=false;
