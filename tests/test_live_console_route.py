@@ -18,7 +18,7 @@ def test_live_console_is_served_from_installed_package():
     response = TestClient(app).get("/live")
     assert response.status_code == 200
     assert "Mission control" in response.text
-    assert "MetaMask" in response.text
+    assert "Base smart wallet" in response.text\n    assert "BASE MAINNET" in response.text
     assert "SP:SPX" in response.text
     assert "NYMEX:CL1!" in response.text
     assert "COMEX:GC1!" in response.text
