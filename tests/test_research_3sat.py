@@ -54,3 +54,29 @@ def test_resolution_checker_requires_empty_final_clause():
     from ailene.research_3sat import verify_resolution_refutation
 
     assert not verify_resolution_refutation([(1, 2), (-1,)], [(0, 1, 1)])
+
+
+
+def test_deep_pruning_removes_tautologies_duplicates_and_subsumed_clauses():
+    from ailene.research_3sat import _deep_prune
+
+    reduced = _deep_prune([
+        (1, -1, 2),
+        (1, 2),
+        (2, 1),
+        (1, 2, 3),
+        (-2, 3),
+    ])
+    assert reduced == ((1, 2), (-2, 3))
+
+
+def test_pure_literal_pruning_preserves_and_returns_sat_witness():
+    cnf = [(1, 2), (1, -3), (2, 3)]
+    assignment = solve_3cnf(cnf)
+    assert assignment is not None
+    assert verify_assignment(cnf, assignment)
+
+
+def test_deep_pruning_keeps_unsat_detection_sound():
+    cnf = [(1, 2), (-1, 2), (1, -2), (-1, -2), (3, -3, 1)]
+    assert solve_3cnf(cnf) is None
