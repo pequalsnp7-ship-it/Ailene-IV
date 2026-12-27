@@ -58,7 +58,14 @@ Pimlico sponsorship is separate from the USDC notional, Uniswap route fees, and 
 
 Run the console behind HTTPS and an authenticated operator-only deployment. The operator token protects quote/build endpoints; the short-lived paymaster proxy token limits the wallet-facing proxy URL. Do not expose this service as an unauthenticated public endpoint. Rotate API keys if they are ever disclosed.
 
-## Public DEX market data\n\n- `GET /api/dex/pools?network=base` returns public trending pools, price, liquidity, 24-hour volume and price-change data. Supported networks include Base and Ethereum.\n- `GET /api/dex/history?network=base&pool_address=0x...&timeframe=hour&aggregate=1&limit=48` returns historical OHLCV candles for a selected pool.\n- Both endpoints use the keyless GeckoTerminal Public API. They do not require a connected wallet, operator token, Uniswap API key, or Pimlico credentials.\n- Public pool data is provider-cached (approximately one minute) and subject to public rate limits; it is not a tick-by-tick execution quote. Historical candles describe the selected pool, not a consolidated token-wide price.\n\n## Current implementation
+## Public DEX market data
+
+- `GET /api/dex/pools?network=base` returns public trending pools, price, liquidity, 24-hour volume and price-change data. Supported networks include Base and Ethereum.
+- `GET /api/dex/history?network=base&pool_address=0x...&timeframe=hour&aggregate=1&limit=48` returns historical OHLCV candles for a selected pool.
+- Both endpoints use the keyless GeckoTerminal Public API. They do not require a connected wallet, operator token, Uniswap API key, or Pimlico credentials.
+- Public pool data is provider-cached (approximately one minute) and subject to public rate limits; it is not a tick-by-tick execution quote. Historical candles describe the selected pool, not a consolidated token-wide price.
+
+## Current implementation
 
 - Python core: public market discovery, provider quote comparison, net-edge calculation, and wallet execution adapters. The cross-DEX scanner does not yet generate and execute a complete two-leg arbitrage cycle.
 - FastAPI service: health, public DEX discovery, profitable-route ranking, and protected live-provider proxy endpoints.
@@ -94,4 +101,4 @@ See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYN
 1. Connect live cross-DEX exact-input buy/sell quotes, validate both legs against fresh executable calldata, and require at least $25 projected net profit after fees, slippage, and the fixed $0.25 Base gas allowance.
 2. Run the CI suite and validate the console against the exact connected MetaMask build on Base.
 3. Verify both swap legs can be submitted atomically and confirmed by a Base receipt before enabling autonomous execution.
-5. Add persistent trade receipts and monitoring before enabling any unattended execution.
+4. Add persistent trade receipts and monitoring before enabling any unattended execution.
