@@ -122,6 +122,18 @@ class LiveSwapRequest(BaseModel):
     token_out: str = WETH_BASE
 
 
+
+class LiveArbitrageSecondLegRequest(BaseModel):
+    wallet_address: str
+    chain_id: int = Field(default=8453, ge=1)
+    token_in: str = WETH_BASE
+    amount_in: str
+    initial_amount_usdc: str
+    first_leg_gas_fee_wei: str
+    first_leg_approval_gas_fee_wei: str = "0"
+    max_slippage: float = Field(default=0.005, gt=0, le=0.01)
+
+
 class LiveSwapBuildRequest(BaseModel):
     quote: dict[str, Any]
     permit_data: dict[str, Any] | None = None
@@ -722,6 +734,164 @@ async def live_swap_build(
         raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+
+@app.post("/api/live/arbitrage/second-leg")
+async def live_arbitrage_second_leg(
+    request: LiveArbitrageSecondLegRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Build and price the Sushi return leg for an atomic Base USDC→WETH→USDC batch.
+
+    The first leg is a fresh Uniswap CLASSIC swap. This endpoint quotes Sushi's
+    WETH→USDC return leg, simulates it, estimates both legs plus the WETH approval,
+    and refuses to return executable calls unless conservative net profit clears $25.
+    """
+    _operator(authorization, request.chain_id)
+    if request.chain_id != 8453:
+        raise HTTPException(status_code=422, detail="Atomic cross-DEX execution is Base-only.")
+    try:
+        wallet = validate_address(request.wallet_address, "wallet_address")
+        token_in = validate_address(request.token_in, "token_in")
+        if token_in.lower() != WETH_BASE.lower():
+            raise ValueError("The first production route is restricted to canonical Base WETH.")
+        amount_in = int(request.amount_in, 10)
+        initial_usdc = int(request.initial_amount_usdc, 10)
+        first_gas_wei = int(request.first_leg_gas_fee_wei, 10)
+        first_approval_gas_wei = int(request.first_leg_approval_gas_fee_wei, 10)
+        if min(amount_in, initial_usdc, first_gas_wei) <= 0 or first_approval_gas_wei < 0:
+            raise ValueError("Amounts and first-leg gas estimates must be positive integer base units.")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    params = {
+        "tokenIn": WETH_BASE,
+        "tokenOut": USDC_BASE,
+        "amount": str(amount_in),
+        "maxSlippage": str(request.max_slippage),
+        "sender": wallet,
+        "simulate": "true",
+    }
+    try:
+        response = await _provider_client().get(
+            "https://api.sushi.com/swap/v7/8453",
+            params=params,
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        sushi = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Sushi return-leg API failed: {exc.response.text[:400]}") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Sushi return-leg API unavailable: {exc}") from exc
+
+    tx = sushi.get("tx") or {}
+    if sushi.get("status") != "Success":
+        raise HTTPException(status_code=422, detail=f"Sushi has no complete return route (status={sushi.get('status')}).")
+    try:
+        tx_from = validate_address(tx.get("from", ""), "Sushi transaction from")
+        tx_to = validate_address(tx.get("to", ""), "Sushi transaction to")
+        tx_data = tx.get("data", "")
+        if tx_from.lower() != wallet.lower():
+            raise ValueError("Sushi return transaction sender does not match the connected wallet.")
+        if not re.fullmatch(r"0x[0-9a-fA-F]+", tx_data) or len(tx_data) < 10:
+            raise ValueError("Sushi did not return valid executable calldata.")
+        sushi_gas = int(str(tx.get("gas")), 0)
+        sushi_gas_price = int(str(tx.get("gasPrice")), 0)
+        assumed_out = int(str(sushi.get("assumedAmountOut")), 10)
+        if min(sushi_gas, sushi_gas_price, assumed_out) <= 0:
+            raise ValueError("Sushi simulation did not return positive output and gas estimates.")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Incomplete Sushi simulation response: {exc}") from exc
+
+    # Approve exactly the WETH amount consumed by the return leg. It executes
+    # after the first swap and before Sushi, in the same atomic wallet batch.
+    approve_data = "0x095ea7b3" + tx_to[2:].lower().rjust(64, "0") + format(amount_in, "064x")
+    approve_call = {"to": WETH_BASE, "data": approve_data, "value": "0x0"}
+    rpc_url = os.getenv("BASE_GAS_ESTIMATE_RPC_URL", "https://mainnet.base.org")
+    try:
+        gas_response = await _provider_client().post(
+            rpc_url,
+            json={"jsonrpc": "2.0", "id": 1, "method": "eth_estimateGas",
+                  "params": [{"from": wallet, "to": WETH_BASE, "data": approve_data}]},
+            headers={"content-type": "application/json"},
+        )
+        gas_response.raise_for_status()
+        gas_payload = gas_response.json()
+        if gas_payload.get("error") or not gas_payload.get("result"):
+            raise ValueError(str(gas_payload.get("error") or "eth_estimateGas returned no result"))
+        approval_gas = int(gas_payload["result"], 16)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not obtain live Base approval gas estimate: {exc}") from exc
+
+    try:
+        reference = await _coingecko_reference_prices(WETH_BASE, 8453, USDC_BASE)
+        eth_usd = Decimal(str(reference["token_out"]["price_usd"]))
+        usdc_usd = Decimal(str(reference["usdc"]["price_usd"]))
+        gas_price_response = await _provider_client().post(
+            rpc_url,
+            json={"jsonrpc": "2.0", "id": 2, "method": "eth_gasPrice", "params": []},
+            headers={"content-type": "application/json"},
+        )
+        gas_price_response.raise_for_status()
+        gas_price_payload = gas_price_response.json()
+        if gas_price_payload.get("error") or not gas_price_payload.get("result"):
+            raise ValueError(str(gas_price_payload.get("error") or "eth_gasPrice returned no result"))
+        live_gas_price = int(gas_price_payload["result"], 16)
+        if min(eth_usd, usdc_usd, Decimal(live_gas_price)) <= 0:
+            raise ValueError("Live gas price and token USD references must be positive.")
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Live gas/USD reference unavailable: {exc}") from exc
+
+    sushi_gas_wei = sushi_gas * max(sushi_gas_price, live_gas_price)
+    approval_gas_wei = approval_gas * live_gas_price
+    total_gas_wei = first_gas_wei + first_approval_gas_wei + sushi_gas_wei + approval_gas_wei
+    markup_bps = int(os.getenv("PIMLICO_SPONSORSHIP_MARKUP_BPS", "1000"))
+    if markup_bps < 0 or markup_bps > 5000:
+        raise HTTPException(status_code=503, detail="PIMLICO_SPONSORSHIP_MARKUP_BPS must be between 0 and 5000.")
+    base_gas_usd = Decimal(total_gas_wei) / Decimal(10**18) * eth_usd
+    sponsorship_usd = base_gas_usd * Decimal(markup_bps) / Decimal(10_000)
+    total_sponsored_cost_usd = base_gas_usd + sponsorship_usd
+
+    # Apply the Sushi max-slippage bound to the simulated output; this is the
+    # conservative amount used for the hard $25 eligibility gate.
+    min_return_usdc = int(Decimal(assumed_out) * (Decimal(1) - Decimal(str(request.max_slippage))))
+    gross_return_usd = Decimal(min_return_usdc) / Decimal(10**6) * usdc_usd
+    initial_notional_usd = Decimal(initial_usdc) / Decimal(10**6) * usdc_usd
+    net_profit_usd = gross_return_usd - initial_notional_usd - total_sponsored_cost_usd
+    eligible = net_profit_usd >= Decimal("25")
+
+    result = {
+        "chain": "Base",
+        "chain_id": 8453,
+        "buy_venue": "Uniswap",
+        "sell_venue": "Sushi",
+        "token_path": ["USDC", "WETH", "USDC"],
+        "amount_in_usdc_base_units": str(initial_usdc),
+        "weth_amount_in_base_units": str(amount_in),
+        "sushi_assumed_output_usdc_base_units": str(assumed_out),
+        "conservative_min_output_usdc_base_units": str(min_return_usdc),
+        "gross_return_usd": str(gross_return_usd),
+        "initial_notional_usd": str(initial_notional_usd),
+        "base_network_gas_cost_usd": str(base_gas_usd),
+        "pimlico_sponsorship_markup_bps": markup_bps,
+        "pimlico_sponsorship_markup_usd": str(sponsorship_usd),
+        "estimated_total_sponsored_cost_usd": str(total_sponsored_cost_usd),
+        "estimated_net_profit_usd": str(net_profit_usd),
+        "minimum_net_profit_usd": "25.00",
+        "eligible": eligible,
+        "gas_estimate_source": "Uniswap swap gasFee + Sushi simulated tx.gas × max(Sushi tx.gasPrice, live Base eth_gasPrice) + live eth_estimateGas WETH approval; live CoinGecko WETH/USD; configured Pimlico markup",
+        "gas_estimate_observed_at": datetime.now(timezone.utc).isoformat(),
+        "sushi_status": sushi.get("status"),
+    }
+    if eligible:
+        result["approval_call"] = approve_call
+        result["swap_call"] = {"to": tx_to, "data": tx_data, "value": str(tx.get("value") or "0")}
+        result["execution"] = "One atomic wallet_sendCalls batch: USDC approval(s), Uniswap USDC→WETH, WETH approval, Sushi WETH→USDC."
+    else:
+        result["execution"] = "PRUNED: no executable second-leg calldata returned because conservative net profit is below $25."
+    return result
 
 
 @app.post("/api/live/paymaster")
