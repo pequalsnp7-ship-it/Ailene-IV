@@ -71,3 +71,44 @@ def test_agent_pool_controls_are_authenticated_and_bounded(monkeypatch):
         assert stopped.status_code == 200
         assert stopped.json()["active_agents"] == 0
         assert stopped.json()["running"] is False
+
+
+
+def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(monkeypatch):
+    import ailene.api as api
+
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
+    monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test-secret")
+    monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test-secret")
+    monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_test_policy")
+
+    async def fake_uniswap(endpoint, payload):
+        assert endpoint == "quote"
+        assert payload["tokenIn"] == api.USDC_MAINNET
+        return {"quote": {"output": {"amount": "12345"}}}
+
+    async def fake_coingecko(token_out):
+        assert token_out == api.WETH_MAINNET
+        return {
+            "provider": "CoinGecko",
+            "chain": "ethereum",
+            "usdc": {"price_usd": 1.0},
+            "token_out": {"address": token_out, "price_usd": 2500.0},
+        }
+
+    monkeypatch.setattr(api, "uniswap_post", fake_uniswap)
+    monkeypatch.setattr(api, "_coingecko_reference_prices", fake_coingecko)
+    monkeypatch.setattr(api, "make_paymaster_proxy_token", lambda: (1234567890, "signed"))
+
+    response = TestClient(api.app).post(
+        "/api/live/quote",
+        headers={"Authorization": "Bearer " + "x" * 40},
+        json={"wallet_address": "0x1111111111111111111111111111111111111111", "amount_usdc": "10"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["quote_sources"]["executable"] == "Uniswap Trading API"
+    assert payload["quote_sources"]["independent_usd_reference"] == "CoinGecko API"
+    assert payload["market_reference"]["token_out"]["price_usd"] == 2500.0
+    assert payload["quote"]["output"]["amount"] == "12345"
