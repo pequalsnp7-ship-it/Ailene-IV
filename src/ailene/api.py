@@ -232,6 +232,56 @@ async def live_check_approval(
 
 
 @app.post("/api/live/quote")
+async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
+    """Fetch independent USD spot references for USDC and the output token."""
+    addresses = f"{USDC_MAINNET},{token_out}"
+    params = {
+        "contract_addresses": addresses,
+        "vs_currencies": "usd",
+        "include_24hr_change": "true",
+        "include_last_updated_at": "true",
+    }
+    headers = {"accept": "application/json"}
+    demo_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
+    pro_key = os.getenv("COINGECKO_PRO_API_KEY", "").strip()
+    base = "https://api.coingecko.com/api/v3"
+    if pro_key:
+        base = "https://pro-api.coingecko.com/api/v3"
+        headers["x-cg-pro-api-key"] = pro_key
+    elif demo_key:
+        headers["x-cg-demo-api-key"] = demo_key
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        response = await client.get(
+            f"{base}/simple/token_price/ethereum",
+            params=params,
+            headers=headers,
+        )
+        response.raise_for_status()
+        data = response.json()
+    usdc = data.get(USDC_MAINNET.lower(), {})
+    output = data.get(token_out.lower(), {})
+    if not usdc.get("usd") or not output.get("usd"):
+        raise LiveExecutionUnavailable(
+            "CoinGecko did not return USD reference prices for both USDC and the selected output token."
+        )
+    return {
+        "provider": "CoinGecko",
+        "chain": "ethereum",
+        "vs_currency": "usd",
+        "usdc": {
+            "price_usd": usdc["usd"],
+            "change_24h_percent": usdc.get("usd_24h_change"),
+            "last_updated_at": usdc.get("last_updated_at"),
+        },
+        "token_out": {
+            "address": token_out,
+            "price_usd": output["usd"],
+            "change_24h_percent": output.get("usd_24h_change"),
+            "last_updated_at": output.get("last_updated_at"),
+        },
+    }
+
+
 async def live_quote(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
@@ -250,12 +300,19 @@ async def live_quote(
         "protocols": ["V2", "V3", "V4"],
     }
     try:
+        # Uniswap is the executable venue quote; CoinGecko is the independent USD market reference.
         result = await uniswap_post("quote", payload)
+        market_reference = await _coingecko_reference_prices(token_out)
         expiry, signature = make_paymaster_proxy_token()
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap quote failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    result["market_reference"] = market_reference
+    result["quote_sources"] = {
+        "executable": "Uniswap Trading API",
+        "independent_usd_reference": "CoinGecko API",
+    }
     result["paymaster_proxy"] = {"expiry": expiry, "signature": signature}
     return result
 
