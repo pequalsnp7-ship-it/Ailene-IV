@@ -21,7 +21,7 @@ from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_rout
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
-from .rpc_providers import probe_rpc_providers
+from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
     WETH_MAINNET,
@@ -454,6 +454,26 @@ async def rpc_provider_status(network: str = Query(default="base")):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.get("/api/rpc/block")
+async def rpc_latest_block(network: str = Query(default="base")):
+    """Fetch latest block through the ordered RPC read-failover chain."""
+    network = network.lower().strip()
+    try:
+        result = await rpc_read(network, "eth_blockNumber")
+        return {
+            "network": network,
+            "chain_id": 8453 if network == "base" else 1,
+            "provider": result["provider"],
+            "block_number": int(result["result"], 16),
+            "failovers": result["failovers"],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @app.post("/api/dex/compare-quotes")
 async def compare_dex_quotes(request: DexQuoteCompareRequest):
     """Compare Sushi and Uniswap exact-input quotes; this endpoint never submits a swap."""
@@ -540,28 +560,38 @@ async def _geckoterminal_get(path: str, params: dict[str, Any] | None = None) ->
 
 
 async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
-    """Keyless fallback for pool discovery when GeckoTerminal is throttled/unavailable."""
+    """Keyless, multi-token DEX discovery across stable and non-stable Base markets."""
     chain_ids = {
         "eth": "ethereum", "base": "base", "arbitrum": "arbitrum",
         "optimism": "optimism", "polygon_pos": "polygon", "bsc": "bsc",
     }
-    response = await _provider_client().get(
-        "https://api.dexscreener.com/latest/dex/search",
-        params={"q": "USDC"},
-        headers={"accept": "application/json"},
+    queries = ("WETH", "cbBTC", "AERO", "USDC")
+    responses = await asyncio.gather(
+        *(
+            _provider_client().get(
+                "https://api.dexscreener.com/latest/dex/search",
+                params={"q": query},
+                headers={"accept": "application/json"},
+            )
+            for query in queries
+        ),
+        return_exceptions=True,
     )
-    response.raise_for_status()
-    pairs = response.json().get("pairs") or []
-    selected = [
-        pair for pair in pairs
-        if pair.get("chainId") == chain_ids[network] and pair.get("pairAddress")
-    ]
+    pairs_by_address: dict[str, dict[str, Any]] = {}
+    for response in responses:
+        if isinstance(response, Exception) or response.status_code >= 400:
+            continue
+        for pair in (response.json().get("pairs") or []):
+            address = pair.get("pairAddress")
+            if pair.get("chainId") == chain_ids[network] and address:
+                pairs_by_address[address.lower()] = pair
+    selected = list(pairs_by_address.values())
     selected.sort(
         key=lambda pair: float((pair.get("liquidity") or {}).get("usd") or 0),
         reverse=True,
     )
     pools = []
-    for pair in selected[:30]:
+    for pair in selected[:80]:
         base = pair.get("baseToken") or {}
         quote = pair.get("quoteToken") or {}
         volume = pair.get("volume") or {}
@@ -570,6 +600,8 @@ async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
             "id": f"{network}_{pair['pairAddress']}",
             "address": pair["pairAddress"],
             "name": f"{base.get('symbol', '?')}/{quote.get('symbol', '?')}",
+            "base_token": base,
+            "quote_token": quote,
             "base_token_price_usd": pair.get("priceUsd"),
             "quote_token_price_usd": None,
             "reserve_in_usd": (pair.get("liquidity") or {}).get("usd"),
@@ -578,62 +610,33 @@ async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
             "transactions": pair.get("txns") or {},
             "pool_created_at": pair.get("pairCreatedAt"),
             "dex_id": pair.get("dexId"),
+            "dex_url": pair.get("url"),
+            "source": "DexScreener Public API",
         })
+    if not pools:
+        raise httpx.HTTPError("DexScreener returned no matching pools for the selected network.")
     return pools
 
 
 @app.get("/api/dex/pools")
 async def public_dex_pools(network: str = Query(default="base")):
-    """Public trending DEX pools, no wallet or private credentials required."""
+    """DexScreener-first public discovery; prices are indicative, never execution quotes."""
     network = network.lower().strip()
     if network not in PUBLIC_DEX_NETWORKS:
         raise HTTPException(status_code=422, detail="Unsupported network.")
-    provider = "GeckoTerminal Public API"
-    provider_error = None
     try:
-        payload = await _geckoterminal_get(
-            f"networks/{network}/trending_pools",
-            {"include": "base_token,quote_token,dex", "duration": "1h"},
-        )
-        pools = []
-        for item in payload.get("data", []):
-            attrs = item.get("attributes", {})
-            pools.append({
-                "id": item.get("id"),
-                "address": attrs.get("address") or (item.get("id", "").split("_", 1)[-1]),
-                "name": attrs.get("name"),
-                "base_token_price_usd": attrs.get("base_token_price_usd"),
-                "quote_token_price_usd": attrs.get("quote_token_price_usd"),
-                "reserve_in_usd": attrs.get("reserve_in_usd"),
-                "volume_usd": attrs.get("volume_usd", {}),
-                "price_change_percentage": attrs.get("price_change_percentage", {}),
-                "transactions": attrs.get("transactions", {}),
-                "pool_created_at": attrs.get("pool_created_at"),
-                "dex_id": item.get("relationships", {}).get("dex", {}).get("data", {}).get("id"),
-            })
+        pools = await _dexscreener_pools(network)
     except httpx.HTTPError as exc:
-        provider_error = f"GeckoTerminal: {exc}"
-        pools = []
-
-    if not pools:
-        try:
-            pools = await _dexscreener_pools(network)
-            if pools:
-                provider = "DexScreener Public API"
-        except httpx.HTTPError as exc:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Public DEX feeds unavailable. {provider_error or 'GeckoTerminal returned no pools.'} DexScreener: {exc}",
-            ) from exc
-
+        raise HTTPException(status_code=502, detail=f"DexScreener public pool discovery unavailable: {exc}") from exc
     return {
-        "provider": provider,
+        "provider": "DexScreener Public API",
         "network": network,
         "wallet_required": False,
         "api_key_required": False,
         "data_timestamp": datetime.now(timezone.utc).isoformat(),
-        "cache_note": "Public market discovery data; provider caching/rate limits apply. Not an executable quote.",
-        "provider_fallback": provider != "GeckoTerminal Public API",
+        "cache_note": "Multi-token public market discovery; cached/indicative pool data, not executable quotes.",
+        "provider_fallback": False,
+        "search_universe": ["WETH", "cbBTC", "AERO", "USDC"],
         "pools": pools,
     }
 

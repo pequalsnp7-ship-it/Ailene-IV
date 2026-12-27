@@ -1,8 +1,8 @@
-"""Multi-provider public RPC discovery for AILENE IV.
+"""Ordered multi-provider RPC discovery for AILENE IV.
 
-The public endpoints are shared and rate-limited. The optional keyed Alchemy
-endpoint is preferred when ALCHEMY_API_KEY is configured; PublicNode and
-Alchemy's public gateways remain independent fallbacks.
+Reads fail over in a deterministic order. Signed writes must use one selected
+provider only; broadcasting the same signed transaction to several providers
+can create duplicate submissions and defeat private transaction routing.
 """
 from __future__ import annotations
 
@@ -15,27 +15,47 @@ import httpx
 
 RPC_ENDPOINTS: dict[str, dict[str, str]] = {
     "base": {
-        "alchemy_public": "https://base-mainnet.g.alchemy.com/public",
         "publicnode": "https://base-rpc.publicnode.com",
+        "alchemy_public": "https://base-mainnet.g.alchemy.com/public",
+        "drpc": "https://base.drpc.org",
     },
     "ethereum": {
-        "alchemy_public": "https://eth-mainnet.g.alchemy.com/public",
         "publicnode": "https://ethereum-rpc.publicnode.com",
+        "alchemy_public": "https://eth-mainnet.g.alchemy.com/public",
     },
 }
 CHAIN_IDS = {"ethereum": "0x1", "base": "0x2105"}
 
 
 def rpc_candidates(network: str) -> list[tuple[str, str]]:
+    """Return ordered read providers: keyed primary, independent fallbacks."""
     if network not in RPC_ENDPOINTS:
         raise ValueError("Supported RPC networks are ethereum and base.")
+    host = "eth-mainnet" if network == "ethereum" else "base-mainnet"
     candidates: list[tuple[str, str]] = []
-    key = os.getenv("ALCHEMY_API_KEY", "").strip()
-    if key:
-        host = "eth-mainnet" if network == "ethereum" else "base-mainnet"
-        candidates.append(("alchemy_keyed", f"https://{host}.g.alchemy.com/v2/{key}"))
+    alchemy_key = os.getenv("ALCHEMY_API_KEY", "").strip()
+    if alchemy_key:
+        candidates.append(("alchemy_keyed", f"https://{host}.g.alchemy.com/v2/{alchemy_key}"))
+
+    # Independent provider endpoints follow Alchemy; optional keyed Infura is
+    # inserted ahead of public endpoints when configured.
+    infura_key = os.getenv("INFURA_API_KEY", "").strip()
+    if infura_key:
+        infura_host = "mainnet" if network == "ethereum" else "base-mainnet"
+        candidates.append(("infura_keyed", f"https://{infura_host}.infura.io/v3/{infura_key}"))
+
+    for env_name, provider_name in (
+        ("BASE_CHAINSTACK_RPC_URL" if network == "base" else "ETHEREUM_CHAINSTACK_RPC_URL", "chainstack_custom"),
+        ("BASE_DRPC_RPC_URL" if network == "base" else "ETHEREUM_DRPC_RPC_URL", "drpc_custom"),
+    ):
+        custom_url = os.getenv(env_name, "").strip()
+        if custom_url.startswith("https://"):
+            candidates.append((provider_name, custom_url))
+
     candidates.extend(RPC_ENDPOINTS[network].items())
-    return candidates
+    # Preserve order while removing accidental duplicate URLs.
+    seen: set[str] = set()
+    return [(name, url) for name, url in candidates if not (url in seen or seen.add(url))]
 
 
 async def _probe(client: httpx.AsyncClient, network: str, name: str, url: str) -> dict[str, Any]:
@@ -70,6 +90,36 @@ async def _probe(client: httpx.AsyncClient, network: str, name: str, url: str) -
         }
 
 
+async def rpc_read(network: str, method: str, params: list[Any] | None = None) -> dict[str, Any]:
+    """Execute a read-only JSON-RPC method, failing over in configured provider order."""
+    allowed = {
+        "eth_chainId", "eth_blockNumber", "eth_getBlockByNumber",
+        "eth_getBalance", "eth_call", "eth_getLogs", "eth_getTransactionReceipt",
+    }
+    if method not in allowed:
+        raise ValueError("Only allowlisted read-only Ethereum JSON-RPC methods are available.")
+    candidates = rpc_candidates(network)
+    errors: list[dict[str, str]] = []
+    timeout = httpx.Timeout(8.0, connect=3.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for name, url in candidates:
+            try:
+                response = await client.post(
+                    url,
+                    json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []},
+                )
+                response.raise_for_status()
+                body = response.json()
+                if body.get("error"):
+                    raise RuntimeError(str(body["error"])[:240])
+                if "result" not in body:
+                    raise RuntimeError("RPC response omitted result")
+                return {"provider": name, "method": method, "result": body["result"], "failovers": errors}
+            except Exception as exc:
+                errors.append({"provider": name, "error": str(exc)[:200]})
+    raise RuntimeError("All configured RPC read providers failed: " + str(errors))
+
+
 async def probe_rpc_providers(network: str) -> dict[str, Any]:
     candidates = rpc_candidates(network)
     timeout = httpx.Timeout(7.0, connect=3.0)
@@ -77,16 +127,16 @@ async def probe_rpc_providers(network: str) -> dict[str, Any]:
         results = await asyncio.gather(
             *(_probe(client, network, name, url) for name, url in candidates)
         )
-    healthy = sorted(
-        (item for item in results if item["ok"]),
-        key=lambda item: item["latency_ms"],
-    )
+    healthy = [item for item in results if item["ok"]]
+    preferred = next((item["provider"] for item in results if item["ok"]), None)
     return {
         "network": network,
         "chain_id": int(CHAIN_IDS[network], 16),
         "providers": results,
-        "preferred_read_provider": healthy[0]["provider"] if healthy else None,
+        "preferred_read_provider": preferred,
+        "read_failover_order": [name for name, _ in candidates],
         "healthy_count": len(healthy),
         "checked_at_epoch": time.time(),
-        "note": "Public RPC endpoints are shared and rate-limited; use the next healthy provider on errors or throttling.",
+        "write_policy": "single-provider broadcast only; never fan out signed transactions",
+        "note": "Reads fail over in configured order. Shared public RPCs are rate-limited.",
     }

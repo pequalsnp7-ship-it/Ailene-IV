@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AILENE IV — New York Trading Floor</title>
+<title>AILENE IV — Mission Control</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#05070b;--panel:#0c1119;--line:#1c2a3a;--muted:#7e91a8;--text:#eef4fc;--cyan:#65e4ff;--green:#73f0b0;--red:#ff6d7a;--amber:#ffc66d;font:15px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text)}
@@ -85,14 +85,37 @@ input{border-radius:2px}
 
 
 #publicDexDesk table th,#publicDexDesk table td{border-bottom:1px solid #39372f;padding:10px 8px;text-align:left;white-space:nowrap}#publicDexDesk table tbody tr:hover{background:#242219}#publicDexDesk button{margin:0}
+
+/* Mission-control polish */
+.hero-aside{position:relative;background:radial-gradient(circle at 72% 28%,#42b8ef55 0 2px,transparent 3px),radial-gradient(ellipse at 72% 28%,#174e75 0,transparent 42%),linear-gradient(145deg,#081729,#030812 68%);border:1px solid #24506f}
+.hero-aside:before{content:'';position:absolute;inset:18px;border:1px solid #2d6a8c55;border-radius:50%;background:repeating-radial-gradient(circle at 72% 28%,transparent 0 34px,#57cfff18 35px 36px,transparent 37px 70px);pointer-events:none}
+.hero-aside strong,.hero-aside span{position:relative;z-index:1}
+.floor-title h2{font-family:Manrope,Arial,sans-serif;font-size:20px;font-weight:700;letter-spacing:-.03em}
+/* AILENE mission-control visual system */
+:root{--bg:#050912;--panel:#0b1422;--line:#1a3550;--muted:#8da7bd;--text:#e8f3ff;--cyan:#68d8ff;--green:#6ef0b5;--amber:#ffca78}
+body{max-width:1720px;padding:18px 30px 80px;background:radial-gradient(ellipse at 50% -25%,#173a59 0,transparent 48%),linear-gradient(180deg,#07111f 0%,#03070e 72%);font-family:Manrope,Arial,sans-serif;color:var(--text)}
+.topbar{border-color:#21415d}.brand{color:#75dcff}.status-pill{border-radius:3px;letter-spacing:.18em;background:#0a1b2b}
+.hero h1{font-family:Manrope,Arial,sans-serif;font-weight:800;letter-spacing:-.065em;text-transform:uppercase;font-size:clamp(2.6rem,6vw,5.8rem);line-height:.93}
+.hero-copy{font:15px/1.7 Manrope,Arial,sans-serif;color:#a8bed0}.hero .eyebrow{color:#77dfff}
+.hero-aside{border:1px solid #28506d;min-height:300px;background:linear-gradient(135deg,#06111ddd,#0b2b44aa),radial-gradient(circle at 70% 20%,#2875a766,transparent 44%),linear-gradient(145deg,#0c1e30,#030811);font:11px/1.9 'DM Mono',monospace;letter-spacing:.12em}
+.panel,.console-inner{background:linear-gradient(145deg,#0d1a2a,#07101c);border:1px solid #1c3c58;border-radius:5px;box-shadow:0 12px 40px #0007}
+h2{font:700 11px 'DM Mono',monospace;letter-spacing:.19em;color:#a9c7dc}
+.metric{background:#071321;border:1px solid #18364f;border-radius:4px}.metric .value{font-family:Manrope,Arial,sans-serif;font-weight:700}
+button{background:linear-gradient(135deg,#a4eaff,#4eb9e7);border:1px solid #65d5ff;border-radius:3px;color:#03111e;font:800 11px 'DM Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+#manualTrade{background:linear-gradient(135deg,#8fffd0,#38c993);border-color:#67edb7;color:#03160f}
+input,select{background:#06111d!important;border:1px solid #28506d!important;color:#e9f6ff!important;border-radius:3px!important}
+#publicDexDesk table th,#publicDexDesk table td{border-color:#1a3852}#publicDexDesk table tbody tr:hover{background:#10263a}
+#missionArchive{margin:24px 0 18px}.archive-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:14px}.archive-head h2{font:800 24px Manrope,Arial,sans-serif;letter-spacing:-.04em;color:#eaf7ff;margin:0}.archive-empty{padding:22px;border:1px dashed #28506d;background:#071321;color:#8da7bd;font:12px 'DM Mono',monospace;line-height:1.8}.archive-row{display:grid;grid-template-columns:150px 1fr 120px;gap:12px;padding:12px 8px;border-bottom:1px solid #1a3852;font:11px 'DM Mono',monospace;overflow-wrap:anywhere}.archive-row a{color:#73dfff;text-decoration:none}.archive-row .archive-state{color:#6ef0b5;text-align:right}
+.rpc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.rpc-chip{padding:10px;background:#071321;border:1px solid #1a3852;font:10px 'DM Mono',monospace;color:#9db6c9}.rpc-chip strong{display:block;color:#eaf7ff;margin-bottom:5px}.rpc-chip.ok strong:before{content:'● ';color:#6ef0b5}.rpc-chip.bad strong:before{content:'● ';color:#ff7885}
+@media(max-width:800px){body{padding:10px 13px 50px}.rpc-grid{grid-template-columns:1fr 1fr}.archive-row{grid-template-columns:1fr}.archive-row .archive-state{text-align:left}.hero h1{font-size:clamp(2.3rem,12vw,4rem)}}
 </style>
 </head>
 <body>
-<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">NEW YORK · MARKETS · COMMODITIES · EQUITIES</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
-<section class="hero"><div><div class="eyebrow">THE NEW YORK MARKET DESK · EST. IN THE OPEN-OUTCRY TRADITION</div><h1>Where the markets meet the floor.</h1><p class="hero-copy">A live market room for the S&P 500, energy, precious metals and leading equities — with the character of the old New York trading floors.</p><p class="hero-copy">Quotes are supplied by the embedded market-data provider. Exchange real-time entitlements vary; delayed data is not represented as real-time.</p></div><div class="hero-aside"><strong>THE FLOOR NEVER SLEEPS</strong>NEW YORK STOCK EXCHANGE · COMMODITIES<br>OIL · GOLD · S&P 500 · EQUITIES<br><span>HISTORIC FLOOR PHOTOGRAPHY</span></div></section>
+<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">BASE MAINNET · CROSS-DEX · M-311 ROUTING</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
+<section class="hero"><div><div class="eyebrow">ASHLYNN NSIS · M-311 AUTONOMOUS PROOF ENGINE</div><h1>Mission control<br>for live liquidity.</h1><p class="hero-copy">Base-chain cross-DEX intelligence, live route telemetry and independently verifiable execution receipts. Market discovery is separated from executable quotes; only confirmed wallet receipts enter the archive.</p><p class="hero-copy">WETH · cbBTC · AERO · USDC · DEX-native assets · Uniswap · Aerodrome · Sushi</p></div><div class="hero-aside"><strong>AILENE IV / FLIGHT SYSTEMS</strong>BASE MAINNET · CHAIN 8453<br>LIVE FEEDS · ROUTE CONTROL · RECEIPT ARCHIVE<br><span>M-311 · CHANNEL 37 · MISSION STATUS</span></div></section>
 
 <section id="marketFloor">
- <div class="floor-title"><h2>The trading floors · open outcry</h2><p>Archival floor scenes · New York and U.S. futures markets</p></div>
+ <div class="floor-title"><h2>Market archive · historical trading floors</h2><p>Historical reference material beneath the live market board</p></div>
  <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
  <div class="floor-grid">
   <article class="floor-card"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400" alt="New York Stock Exchange brokers on the trading floor, 1963" loading="lazy"><div class="floor-caption"><span>New York Stock Exchange · 1963</span><strong>Wall Street specialists & brokers</strong></div></article>
@@ -105,7 +128,7 @@ input{border-radius:2px}
 
 
 <section class="panel" id="publicDexDesk" style="margin:20px 0">
- <div class="panel-head"><h2><span class="live-dot"></span>Public DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
+ <div class="panel-head"><h2><span class="live-dot"></span>Base cross-DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
  <p class="small">Keyless public pool information and historical candles. Read-only: no wallet connection, operator token, or private exchange credentials required. Provider data is cached and is not a tick-by-tick execution quote.</p>
  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0">
   <label for="dexNetwork" style="margin:0">Network</label>
@@ -115,14 +138,14 @@ input{border-radius:2px}
   <button type="button" id="dexRefresh">Refresh public pools</button>
  </div>
  <div style="overflow:auto"><table id="dexPoolTable" style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:620px">
-  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>HISTORY</th></tr></thead>
+  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>CHART</th></tr></thead>
   <tbody id="dexPoolRows"><tr><td colspan="6" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
  </table></div>
  <div id="dexHistoryPanel" style="margin-top:18px;display:none">
   <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
   <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:520px"><thead><tr style="text-align:left;color:#d8cba9"><th>TIME</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="dexHistoryRows"></tbody></table></div>
  </div>
- <p class="photo-credit">Public data source: <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> · keyless public API · provider cache and rate limits apply.</p>
+ <p class="photo-credit">Pool discovery: <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a> · multi-token Base pool discovery. Chart links open the pair source. Indicative prices are not executable quotes.</p>
 </section>
 
 <section class="grid">
@@ -133,6 +156,15 @@ input{border-radius:2px}
   <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
  </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
  <div class="panel"><div class="panel-head"><h2>Market news wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
+</section>
+
+<section class="panel" id="missionArchive">
+ <div class="archive-head"><div><div class="eyebrow">FLIGHT LOG · SETTLEMENT RECORDS</div><h2>Trade archive / history</h2><p class="small">Only wallet-confirmed on-chain receipts are archived here. Quotes, prepared calls and rejected trades are not fills.</p></div><span class="mono" id="archiveCount">0 VERIFIED RECEIPTS</span></div>
+ <div id="archiveRows"><div class="archive-empty">NO VERIFIED RECEIPTS IN THIS BROWSER YET<br>Confirmed transactions will appear here with chain, timestamp and explorer receipt.</div></div>
+</section>
+<section class="panel" id="rpcHealth" style="margin:18px 0;padding:18px">
+ <div class="panel-head"><h2>RPC TELEMETRY · BASE MAINNET</h2><span class="mono" id="rpcStamp">CHECKING PROVIDERS</span></div>
+ <div id="rpcProviders" class="rpc-grid"><div class="rpc-chip">Checking keyed primary and independent fallbacks…</div></div>
 </section>
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
@@ -169,8 +201,8 @@ async function loadPublicDexPools(){
    const tr=document.createElement("tr");
    const cells=[pool.name||pool.address,pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
    for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
-   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="View candles";
-   button.onclick=()=>loadPublicDexHistory(network,pool.address,pool.name||pool.address);action.append(button);tr.append(action);rows.append(tr);
+   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Open chart";
+   button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};action.append(button);tr.append(action);rows.append(tr);
   }
   if(!rows.children.length)rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">No pools returned for this network.</td></tr>';
   stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+new Date(packet.data_timestamp).toLocaleTimeString();
@@ -201,6 +233,49 @@ const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"c
 const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
 const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
 const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
+const ARCHIVE_KEY="ailene.iv.verified.receipts.v1";
+function renderTradeArchive(){
+ const rows=$( "archiveRows"),items=JSON.parse(localStorage.getItem(ARCHIVE_KEY)||"[]");
+ $("archiveCount").textContent=items.length+" VERIFIED RECEIPTS";
+ if(!items.length){rows.innerHTML='<div class="archive-empty">NO VERIFIED RECEIPTS IN THIS BROWSER YET<br>Confirmed transactions will appear here with chain, timestamp and explorer receipt.</div>';return;}
+ rows.replaceChildren();
+ for(const item of items){
+  const row=document.createElement("div");row.className="archive-row";
+  const when=document.createElement("span");when.textContent=new Date(item.timestamp).toLocaleString();
+  const link=document.createElement("a");link.href=item.explorer;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.hash;
+  const state=document.createElement("span");state.className="archive-state";state.textContent=item.chain+" · CONFIRMED";
+  row.append(when,link,state);rows.append(row);
+ }
+}
+function archiveConfirmedReceipts(receipts,chain){
+ const items=JSON.parse(localStorage.getItem(ARCHIVE_KEY)||"[]");
+ for(const receipt of receipts||[]){
+  if(!receipt.transactionHash||items.some(x=>x.hash===receipt.transactionHash))continue;
+  const explorer=chain==="Base"?"https://basescan.org/tx/"+receipt.transactionHash:"https://etherscan.io/tx/"+receipt.transactionHash;
+  items.unshift({hash:receipt.transactionHash,chain,timestamp:new Date().toISOString(),explorer});
+ }
+ localStorage.setItem(ARCHIVE_KEY,JSON.stringify(items.slice(0,100)));
+ renderTradeArchive();
+}
+async function refreshRpcHealth(){
+ const stamp=$("rpcStamp"),host=$("rpcProviders");
+ try{
+  const response=await fetch("/api/rpc/status?network=base",{cache:"no-store"}),packet=await response.json();
+  if(!response.ok)throw new Error(packet.detail||"RPC status unavailable");
+  host.replaceChildren();
+  for(const provider of packet.providers||[]){
+   const chip=document.createElement("div");chip.className="rpc-chip "+(provider.ok?"ok":"bad");
+   const title=document.createElement("strong");title.textContent=provider.provider;
+   const detail=document.createElement("span");detail.textContent=provider.ok?"BLOCK "+(provider.block_number??"—")+" · "+provider.latency_ms+" ms":(provider.error||"OFFLINE").slice(0,100);
+   chip.append(title,detail);host.append(chip);
+  }
+  const blockResponse=await fetch("/api/rpc/block?network=base",{cache:"no-store"});
+  const block=await blockResponse.json();
+  if(!blockResponse.ok)throw new Error(block.detail||"No RPC read provider succeeded");
+  stamp.textContent="READ "+block.provider.toUpperCase()+" · BLOCK "+block.block_number+" · "+(packet.healthy_count||0)+" PROVIDERS HEALTHY";
+ }catch(error){stamp.textContent="RPC STATUS ERROR";host.textContent=error.message;}
+}
+renderTradeArchive();refreshRpcHealth();setInterval(refreshRpcHealth,30000);
 function startNewsWire(){
  const es=new EventSource("/api/news/stream");
  es.onopen=()=>{$("newsStatus").textContent="LIVE";};
@@ -398,6 +473,7 @@ $("submit").onclick=async()=>{try{
      transactionLinks:receipts.map(r=>r.explorer).filter(Boolean),
      receiptVerification:receipts.length?"Receipt data returned by wallet":"Wallet has not returned receipt details yet",
      detail:s});
+   if(confirmed)archiveConfirmedReceipts(receipts,"Ethereum");
    if(terminalStatus(s)||failed)break;
    if(i===59)show({state:"BROADCAST — CONFIRMATION TIMEOUT",batchId:callBatchId,status:s.status,
      note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in MetaMask."});
