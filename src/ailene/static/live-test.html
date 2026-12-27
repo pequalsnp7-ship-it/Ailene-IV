@@ -469,14 +469,14 @@ $("quote").onclick=async()=>{try{
    quoteSources:quoteData.quote_sources,
    coingeckoMarketReference:quoteData.market_reference,
    uniswapExecutableQuote:quoteData.quote,
-   instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
+   instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in the connected smart wallet. Nothing has been submitted."
  });
  $("submit").disabled=false;
 }catch(e){show("Quote/prepare failed: "+e.message)}finally{$("quote").disabled=false}};
 $("submit").onclick=async()=>{try{
- if(broadcastRequested)throw new Error("This call batch was already accepted by MetaMask. Do not submit it again; check the batch status or transaction receipt.");
+ if(broadcastRequested)throw new Error("This call batch was already accepted by the connected wallet. Do not submit it again; check the batch status or transaction receipt.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
- const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Base, requesting Pimlico gas sponsorship? MetaMask will show the final request for your approval.");
+ const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Base, requesting Pimlico gas sponsorship? the connected wallet will show the final request for your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
  const sent=await provider.request({method:"wallet_sendCalls",params:[{
@@ -503,7 +503,7 @@ $("submit").onclick=async()=>{try{
    if(confirmed)archiveConfirmedReceipts(receipts,"Base");
    if(terminalStatus(s)||failed)break;
    if(i===59)show({state:"BROADCAST — CONFIRMATION TIMEOUT",batchId:callBatchId,status:s.status,
-     note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in MetaMask."});
+     note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in the connected wallet."});
  }
 }catch(e){
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
