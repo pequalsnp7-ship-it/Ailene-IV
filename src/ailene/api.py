@@ -43,9 +43,8 @@ def _provider_client() -> httpx.AsyncClient:
     global _provider_http
     if _provider_http is None or _provider_http.is_closed:
         _provider_http = httpx.AsyncClient(
-            timeout=httpx.Timeout(12.0, connect=4.0),
+            timeout=httpx.Timeout(25.0, connect=4.0),
             limits=httpx.Limits(max_connections=40, max_keepalive_connections=20, keepalive_expiry=30.0),
-            http2=True,
         )
     return _provider_http
 
