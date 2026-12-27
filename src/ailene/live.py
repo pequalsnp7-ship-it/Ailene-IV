@@ -34,7 +34,7 @@ CHAIN_CONFIG = {
     8453: {
         "name": "Base",
         "slug": "base",
-        "pimlico_path": "base",
+        "pimlico_path": "8453",
         "rpc_env": "PIMLICO_BASE_RPC_URL",
         "policy_env": "PIMLICO_BASE_SPONSORSHIP_POLICY_ID",
         "usdc": USDC_BASE,
