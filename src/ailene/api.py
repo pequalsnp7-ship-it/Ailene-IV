@@ -514,6 +514,7 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         "amount_in_base_units": request.amount,
         "quote_only": True,
         "transaction_submitted": False,
+        "quote_timestamp": datetime.now(timezone.utc).isoformat(),
         "quotes": [sushi, uniswap, aerodrome],
         "note": "Quotes are read-only estimates, not executable guarantees. Uniswap requires UNISWAP_API_KEY and a swapper address; Sushi can quote without a wallet; Aerodrome requires an operator-configured HTTPS AERODROME_QUOTE_API_URL. Public pool discovery is separate from executable quotes.",
     }
