@@ -70,11 +70,11 @@ def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(mon
     monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
     monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test-secret")
     monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test-secret")
-    monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_test_policy")
+    monkeypatch.setenv("PIMLICO_BASE_SPONSORSHIP_POLICY_ID", "sp_test_policy")
 
     async def fake_uniswap(endpoint, payload):
         assert endpoint == "quote"
-        assert payload["tokenIn"] == api.USDC_MAINNET
+        assert payload["tokenIn"] == api.USDC_BASE
         return {"quote": {"output": {"amount": "12345"}}}
 
     async def fake_coingecko(token_out, chain_id, token_in):
