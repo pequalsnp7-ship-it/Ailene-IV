@@ -32,6 +32,7 @@ def live_is_configured() -> bool:
         and operator_token != "replace-with-a-long-random-secret"
         and bool(os.getenv("UNISWAP_API_KEY"))
         and bool(os.getenv("PIMLICO_API_KEY"))
+        and bool(os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID"))
     )
 
 
@@ -100,11 +101,25 @@ async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
     require_live_configuration()
     allowed_methods = {"pm_getPaymasterData", "pm_getPaymasterStubData"}
     requests = payload if isinstance(payload, list) else [payload]
-    if not requests or any(
-        not isinstance(item, dict) or item.get("method") not in allowed_methods
-        for item in requests
-    ):
-        raise ValueError("Only Pimlico paymaster-data RPC methods are allowed through this proxy.")
+    policy_id = os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID", "")
+    if not policy_id:
+        raise LiveExecutionUnavailable("PIMLICO_SPONSORSHIP_POLICY_ID is required for sponsored gas.")
+    if not requests:
+        raise ValueError("A Pimlico paymaster JSON-RPC request is required.")
+    for item in requests:
+        if not isinstance(item, dict) or item.get("method") not in allowed_methods:
+            raise ValueError("Only Pimlico ERC-7677 paymaster-data RPC methods are allowed.")
+        params = item.get("params")
+        if not isinstance(params, list) or len(params) != 4:
+            raise ValueError("ERC-7677 requests must include user operation, entry point, chain ID, and context.")
+        chain_id = str(params[2]).lower()
+        if chain_id not in {"0x1", "1"}:
+            raise ValueError("Pimlico sponsorship proxy is restricted to Ethereum Mainnet (chain ID 1).")
+        context = params[3]
+        if not isinstance(context, dict):
+            raise ValueError("Pimlico sponsorship context must be an object.")
+        if context.get("sponsorshipPolicyId") != policy_id:
+            raise ValueError("Request does not use the configured Pimlico sponsorship policy.")
     url = f"{PIMLICO_URL}?apikey={os.environ['PIMLICO_API_KEY']}"
     async with httpx.AsyncClient(timeout=25.0) as client:
         response = await client.post(url, json=payload)
