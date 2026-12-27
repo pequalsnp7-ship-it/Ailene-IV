@@ -3,6 +3,17 @@ from fastapi.testclient import TestClient
 from ailene.api import app
 
 
+def test_root_and_dashboard_redirect_to_live_console():
+    client = TestClient(app)
+    for path in ("/", "/dashboard"):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/live"
+        page = client.get(path, follow_redirects=True)
+        assert page.status_code == 200
+        assert "AILENE IV — Ethereum live test" in page.text
+
+
 def test_live_console_is_served_from_installed_package():
     response = TestClient(app).get("/live")
     assert response.status_code == 200
