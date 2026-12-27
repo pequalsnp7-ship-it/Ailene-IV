@@ -139,8 +139,10 @@ $("quote").onclick=async()=>{try{
    quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
    minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
    approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
-   gasSponsor:"Pimlico verifying paymaster — sponsored under configured policy; Pimlico bills the account owner, not this wallet",
-   quote:quoteData.quote,
+   gasSponsor:"Pimlico verifying paymaster — sponsored under configured policy",
+   quoteSources:quoteData.quote_sources,
+   coingeckoMarketReference:quoteData.market_reference,
+   uniswapExecutableQuote:quoteData.quote,
    instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
  });
  $("submit").disabled=false;
