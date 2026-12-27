@@ -459,7 +459,7 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
             "swapper": request.swapper,
             "slippageTolerance": request.max_slippage * 100,
             "routingPreference": "BEST_PRICE",
-            "protocols": ["V2", "V3", "V4"],
+            "protocols": ["V3", "V4"],
         }
         # Read-only quote comparison requires the Uniswap key, not live execution,
         # operator authorization, or Pimlico sponsorship configuration.
@@ -471,6 +471,24 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
                 "content-type": "application/json",
             },
             json=payload,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def pancakeswap_quote():
+        response = await _provider_client().get(
+            "https://router.pancakeswap.finance/v0/quote",
+            params={
+                "tokenInAddress": request.token_in,
+                "tokenInChainId": request.chain_id,
+                "tokenOutAddress": request.token_out,
+                "tokenOutChainId": request.chain_id,
+                "amount": request.amount,
+                "type": "exactIn",
+                "maxHops": 3,
+                "maxSplits": 4,
+            },
+            headers={"accept": "application/json"},
         )
         response.raise_for_status()
         return response.json()
@@ -506,10 +524,11 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         except Exception as exc:
             return {"provider": name, "available": False, "error": str(exc)[:300]}
 
-    sushi, uniswap, aerodrome = await asyncio.gather(
+    sushi, uniswap, aerodrome, pancakeswap = await asyncio.gather(
         capture("Sushi API v7", sushi_quote),
-        capture("Uniswap Trading API", uniswap_quote),
+        capture("Uniswap V3/V4 Trading API", uniswap_quote),
         capture("Aerodrome Swap API", aerodrome_quote),
+        capture("PancakeSwap Smart Router", pancakeswap_quote),
     )
     return {
         "chain": chain,
@@ -518,8 +537,8 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         "quote_only": True,
         "transaction_submitted": False,
         "quote_timestamp": datetime.now(timezone.utc).isoformat(),
-        "quotes": [sushi, uniswap, aerodrome],
-        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap requires UNISWAP_API_KEY and a swapper address; Sushi can quote without a wallet; Aerodrome requires an operator-configured HTTPS AERODROME_QUOTE_API_URL. Public pool discovery is separate from executable quotes.",
+        "quotes": [sushi, uniswap, aerodrome, pancakeswap],
+        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap V3/V4 requires UNISWAP_API_KEY and a swapper address; Sushi and PancakeSwap quotes are public read-only requests; Aerodrome requires an operator-configured HTTPS AERODROME_QUOTE_API_URL. Public pool discovery is separate from executable quotes.",
     }
 
 
