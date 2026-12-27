@@ -124,3 +124,69 @@ def test_live_console_module_script_has_valid_javascript():
         check=False,
     )
     assert checked.returncode == 0, checked.stderr
+
+
+
+def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison():
+    page = TestClient(app).get("/live").text
+    assert 'id="quoteCoverageDesk"' in page
+    assert 'id="quoteTokenIn"' in page
+    assert 'id="quoteTokenOut"' in page
+    assert 'id="quoteAmount"' in page
+    assert 'id="compareQuotes"' in page
+    assert "cbBTC" in page and "AERO" in page and "WETH" in page and "USDC" in page
+    assert "/api/dex/compare-quotes" in page
+    assert "wallet_sendCalls" not in page[page.index("async function compareBaseQuotes"):page.index('let provider, wallet')]
+    assert 'id="dexVenueFilter"' in page
+    assert "<th>DEX VENUE</th>" in page
+
+
+def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configuration(monkeypatch):
+    import ailene.api as api
+
+    monkeypatch.setenv("UNISWAP_API_KEY", "quote-only-test-key")
+    for key in ("LIVE_TRADING_ENABLED", "LIVE_OPERATOR_TOKEN", "PIMLICO_API_KEY",
+                "PIMLICO_BASE_RPC_URL", "PIMLICO_BASE_SPONSORSHIP_POLICY_ID"):
+        monkeypatch.delenv(key, raising=False)
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        async def get(self, url, params=None, headers=None):
+            assert url.endswith("/quote/v7/8453")
+            assert params["tokenIn"] == api.USDC_BASE
+            return FakeResponse({"status": "Success", "assumedAmountOut": "40000000000000000"})
+
+        async def post(self, url, headers=None, json=None):
+            assert url == api.UNISWAP_URL + "/quote"
+            assert headers["x-api-key"] == "quote-only-test-key"
+            assert json["tokenInChainId"] == 8453
+            return FakeResponse({"quote": {"output": {"amount": "41000000000000000"}}})
+
+    monkeypatch.setattr(api, "_provider_client", lambda: FakeClient())
+    response = TestClient(api.app).post(
+        "/api/dex/compare-quotes",
+        json={
+            "chain_id": 8453,
+            "token_in": api.USDC_BASE,
+            "token_out": api.WETH_BASE,
+            "amount": "100000000",
+            "swapper": "0x1111111111111111111111111111111111111111",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["quote_only"] is True
+    assert payload["transaction_submitted"] is False
+    assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap Trading API"]
+    assert all(item["available"] for item in payload["quotes"])
+    assert payload["quotes"][0]["quote"]["assumedAmountOut"] == "40000000000000000"
+    assert payload["quotes"][1]["quote"]["quote"]["output"]["amount"] == "41000000000000000"
