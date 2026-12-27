@@ -4,6 +4,8 @@ AILENE IV combines Base market discovery, M-311 route ranking, Uniswap live quot
 
 > **Deployment status:** the Render live console deploys from `feature/receipt-cost-measurement`. The deployed browser path is Base mainnet (chain 8453), not Ethereum Mainnet. This is a live-capable, operator-authorized wallet flow; it is **not yet an unattended autonomous cross-DEX arbitrage executor**.
 
+- Base read-only quote coverage: Sushi API v7 and Uniswap Trading API, plus optional Aerodrome Swap API through `AERODROME_QUOTE_API_URL`. The UI supports USDC, WETH, cbBTC, AERO, and custom Base token contracts with explicit decimals. Quote comparisons never submit transactions; public DexScreener pool discovery remains indicative, not executable.
+
 ## Current capabilities
 
 - Public Base DEX pool discovery and historical candles.
