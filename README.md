@@ -93,6 +93,5 @@ See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYN
 
 1. Run the CI suite and validate the console against the exact connected MetaMask build.
 2. Confirm MetaMask reports ERC-7677 paymaster service support for Ethereum Mainnet.
-3. Complete a testnet/fork rehearsal and verify the Pimlico paymaster receipt/billing path.
 4. Run the initial $5 mainnet test only after the wallet's exact quote and batch are reviewed.
 5. Add persistent trade receipts and monitoring before enabling any unattended execution.
