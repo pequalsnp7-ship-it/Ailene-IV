@@ -97,9 +97,15 @@ def live_status() -> dict[str, Any]:
     token = os.getenv("LIVE_OPERATOR_TOKEN", "")
     if len(token) < 32 or token == "replace-with-a-long-random-secret":
         missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
-    for key in ("UNISWAP_API_KEY", "PIMLICO_API_KEY", "PIMLICO_SPONSORSHIP_POLICY_ID"):
-        if not os.getenv(key):
-            missing.append(key)
+    if not os.getenv("UNISWAP_API_KEY"):
+        missing.append("UNISWAP_API_KEY")
+    from .live import pimlico_rpc_url, pimlico_policy_id
+    try:
+        pimlico_rpc_url()
+    except LiveExecutionUnavailable:
+        missing.append("PIMLICO_RPC_URL or PIMLICO_API_KEY")
+    if not pimlico_policy_id():
+        missing.append("PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)")
     return {
         "configured": not missing,
         "missing_configuration": missing,
