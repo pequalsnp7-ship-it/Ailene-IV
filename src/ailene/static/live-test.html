@@ -122,6 +122,17 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">BASE MAINNET · CROSS-DEX · M-311 ROUTING</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
 <section class="hero"><div><div class="eyebrow">ASHLYNN NSIS · M-311 AUTONOMOUS PROOF ENGINE</div><h1>Mission control<br>for live liquidity.</h1><p class="hero-copy">Base-chain cross-DEX intelligence, live route telemetry and independently verifiable execution receipts. Market discovery is separated from executable quotes; only confirmed wallet receipts enter the archive.</p><p class="hero-copy">WETH · cbBTC · AERO · USDC · DEX-native assets · Uniswap · Aerodrome · Sushi</p></div><div class="hero-aside"><strong>AILENE IV / FLIGHT SYSTEMS</strong>BASE MAINNET · CHAIN 8453<br>LIVE FEEDS · ROUTE CONTROL · RECEIPT ARCHIVE<br><span>M-311 · CHANNEL 37 · MISSION STATUS</span></div></section>
 
+<section class="panel" id="employeeControl" style="margin:18px 0;border-color:#34718e">
+ <div class="panel-head"><h2><span class="live-dot"></span>Employee route control</h2><span class="mono" id="engineState">STOPPED</span></div>
+ <p class="small">START continuously refreshes the Base USDC→WETH→USDC route and submits eligible atomic batches through the connected smart wallet. Every batch still requires that wallet's authorization. STOP prevents the next submission; an already accepted batch continues receipt monitoring.</p>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <button id="employeeConnect" type="button">Connect wallet</button>
+  <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">START ENGINE</button>
+  <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
+ </div>
+ <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Ready state: connect the Base smart wallet and complete operator setup once.</p>
+</section>
+
 <section id="marketFloor">
  <div class="floor-title"><h2>Market archive · historical trading floors</h2><p>Historical reference material beneath the live market board</p></div>
  <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
@@ -409,7 +420,7 @@ $("pairWethOvpp").addEventListener("click",()=>setPriorityPair("OVPP"));
 let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
 let broadcastRequested=false;
 const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
-const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+const show=x=>{window.__aileneExecutionState=(x&&typeof x==="object"&&x.state)?x.state:(typeof x==="string"?x:"");$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);};
 const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
 const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
 const ARCHIVE_KEY="ailene.iv.verified.receipts.v1";
@@ -695,7 +706,7 @@ $("submit").onclick=async()=>{try{
  if(broadcastRequested)throw new Error("This call batch was already accepted by the connected wallet. Do not submit it again; check the batch status or transaction receipt.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
  const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<25)throw new Error("The prepared route no longer meets the $25 net-profit gate.");
- const approved=confirm("Broadcast this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Estimated net profit after live gas and sponsorship: "+money(Number(route.estimated_net_profit_usd))+". The connected wallet will request your approval.");
+ const approved=window.__aileneAutoSubmit===true?true:confirm("Broadcast this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Estimated net profit after live gas and sponsorship: "+money(Number(route.estimated_net_profit_usd))+". The connected wallet will request your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
  const sent=await provider.request({method:"wallet_sendCalls",params:[{
@@ -728,5 +739,110 @@ $("submit").onclick=async()=>{try{
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
    batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
 }finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+let employeeEngineRunning=false, employeeEngineTask=null, employeeCycle=0;
+const engineSleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function employeeEngineUi(state,detail){
+ $("engineState").textContent=state;
+ $("engineDetail").textContent=detail;
+ $("engineStart").disabled=employeeEngineRunning;
+ $("engineStop").disabled=!employeeEngineRunning;
+}
+async function waitForQuotePreparation(){
+ const deadline=Date.now()+45000;
+ while(Date.now()<deadline){
+  if(!employeeEngineRunning)return false;
+  if(!$("quote").disabled)return $("submit").disabled===false&&!!window.__ailenePreparedCalls?.length;
+  await engineSleep(150);
+ }
+ throw new Error("Live route preparation timed out; no batch was submitted.");
+}
+async function employeeEngineLoop(){
+ while(employeeEngineRunning){
+  employeeCycle++;
+  employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · refreshing live Uniswap quote, Sushi return quote, gas and sponsorship.");
+  window.__aileneAutoSubmit=true;
+  try{
+   $("quote").click();
+   const prepared=await waitForQuotePreparation();
+   if(!employeeEngineRunning)break;
+   if(!prepared){
+    employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · no route cleared the $25 net-profit gate; checking again.");
+    await engineSleep(8000);continue;
+   }
+   const before=window.__aileneExecutionState;
+   employeeEngineUi("SUBMITTING","Cycle "+employeeCycle+" · route cleared $25; requesting atomic wallet submission and wallet authorization.");
+   $("submit").click();
+   const submitDeadline=Date.now()+180000;
+   let sawBroadcast=false, terminal="";
+   while(Date.now()<submitDeadline){
+    if(window.__aileneExecutionState!==before){
+     const state=window.__aileneExecutionState||"";
+     if(state.includes("BROADCAST REQUEST ACCEPTED")||state==="PENDING"||state==="CONFIRMED"||state==="FAILED"||state.includes("CONFIRMATION TIMEOUT")||state.includes("STATUS NOT VERIFIED"))sawBroadcast=true;
+     if(state==="CONFIRMED"||state==="FAILED"||state.includes("CONFIRMATION TIMEOUT")||state.includes("STATUS NOT VERIFIED")||state==="NOT BROADCAST"){terminal=state;break;}
+    }
+    if(!employeeEngineRunning&&!sawBroadcast)break;
+    await engineSleep(300);
+   }
+   if(!terminal){
+    if(sawBroadcast){
+     employeeEngineRunning=false;
+     employeeEngineUi("STOPPED · CHECK RECEIPT","Wallet accepted a batch but terminal receipt status was not verified. Engine halted to prevent duplicate submission. Inspect the batch before restarting.");
+     break;
+    }
+    if(!employeeEngineRunning)break;
+    employeeEngineUi("RETRY WAIT","Wallet did not complete authorization. No accepted batch was recorded; retrying after 10 seconds.");
+    await engineSleep(10000);
+   }else if(terminal==="CONFIRMED"){
+    employeeEngineUi("CONFIRMED","Cycle "+employeeCycle+" · on-chain receipt confirmed and archived. Scanning for the next qualifying route.");
+    await engineSleep(3000);
+   }else if(terminal==="FAILED"){
+    employeeEngineUi("FAILED · RESCANNING","Cycle "+employeeCycle+" · atomic batch failed on-chain. No successful fill was archived; rescanning after 10 seconds.");
+    await engineSleep(10000);
+   }else if(terminal==="NOT BROADCAST"){
+    employeeEngineUi("RETRY WAIT","Wallet rejected or did not accept the request. No transaction was recorded; retrying after 10 seconds.");
+    await engineSleep(10000);
+   }else{
+    employeeEngineRunning=false;
+    employeeEngineUi("STOPPED · CHECK RECEIPT","Submission state is uncertain. Engine halted; do not restart until wallet batch status and receipts are checked.");
+    break;
+   }
+  }catch(error){
+   employeeEngineUi("ENGINE ERROR",error.message+" · No new submission will be attempted until the next retry interval.");
+   await engineSleep(12000);
+  }finally{
+   window.__aileneAutoSubmit=false;
+  }
+ }
+ employeeEngineRunning=false;
+ window.__aileneAutoSubmit=false;
+ $("engineStart").disabled=false;$("engineStop").disabled=true;
+ if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING")employeeEngineUi("STOPPED","Stopped. Any batch already accepted by the wallet remains under receipt monitoring.");
+}
+async function startEmployeeEngine(){
+ if(employeeEngineRunning)return;
+ if(!address||!provider){employeeEngineUi("WALLET REQUIRED","Connect the authorized Base smart wallet first.");return;}
+ if(!$("operator").value.trim()){employeeEngineUi("OPERATOR SETUP REQUIRED","An operator must enter the server LIVE_OPERATOR_TOKEN in the private operator console before START.");return;}
+ try{
+  const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
+  const status=await response.json();
+  if(!response.ok||!status.configured)throw new Error("Base execution server is not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
+  employeeEngineRunning=true;
+  employeeEngineUi("STARTING","Checking wallet atomic and sponsored-paymaster capabilities.");
+  employeeEngineTask=employeeEngineLoop();
+  await employeeEngineTask;
+ }catch(error){
+  employeeEngineRunning=false;
+  employeeEngineUi("START BLOCKED",error.message);
+ }
+}
+function stopEmployeeEngine(){
+ if(!employeeEngineRunning)return;
+ employeeEngineRunning=false;
+ employeeEngineUi("STOPPING","No further route will be dispatched. If a wallet batch was already accepted, its receipt monitoring continues.");
+}
+$("employeeConnect").onclick=()=>$("connect").click();
+$("engineStart").onclick=startEmployeeEngine;
+$("engineStop").onclick=stopEmployeeEngine;
+
 refreshServerStatus();
 </script></body></html>
