@@ -20,6 +20,8 @@ def request() -> OpportunityRequest:
         sell=quote("sushiswap", "2020"),
         notional_usd=Decimal("100"),
         estimated_gas_usd=Decimal("0.05"),
+        gas_estimate_source="live_base_gas_and_pimlico_estimate",
+        gas_estimate_observed_at=datetime.now(timezone.utc),
         estimated_slippage_bps=Decimal("10"),
     )
 
@@ -31,6 +33,7 @@ def test_base_uses_supplied_live_gas_estimate_in_net_profit():
     assert opportunity.total_cost_bps == Decimal("25.00")
     assert opportunity.net_edge_bps == Decimal("75.00")
     assert opportunity.estimated_net_profit_usd == Decimal("0.7500")
+    assert opportunity.gas_estimate_source == "live_base_gas_and_pimlico_estimate"
 
 
 def test_risk_gate_rejects_position_above_limit():
@@ -54,6 +57,22 @@ def test_stale_quotes_are_rejected():
     decision = evaluate(opportunity, RiskLimits(), estimated_slippage_bps=Decimal("10"))
     assert opportunity.is_stale
     assert not decision.approved
+
+
+def test_stale_gas_estimate_rejects_route():
+    req = request()
+    req.gas_estimate_observed_at = datetime.now(timezone.utc) - timedelta(minutes=2)
+    opportunity = analyze_opportunity(req)
+    assert opportunity.is_stale
+
+
+def test_zero_gas_estimate_is_rejected():
+    req = request()
+    try:
+        req.estimated_gas_usd = Decimal("0")
+    except Exception:
+        return
+    raise AssertionError("zero-cost gas estimate was accepted")
 
 
 def test_non_base_uses_supplied_gas_estimate():
