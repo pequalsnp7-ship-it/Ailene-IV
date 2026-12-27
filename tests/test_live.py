@@ -42,3 +42,36 @@ def test_paymaster_proxy_token_is_short_lived(monkeypatch):
     assert verify_paymaster_proxy_token(expiry, signature, now=1001)
     assert not verify_paymaster_proxy_token(expiry, signature, now=1301)
     assert not verify_paymaster_proxy_token(expiry, "wrong", now=1001)
+
+
+def test_base_chain_configuration_and_pimlico_endpoint(monkeypatch):
+    from ailene.live import (
+        USDC_BASE,
+        WETH_BASE,
+        chain_config,
+        pimlico_rpc_url,
+        pimlico_policy_id,
+        make_paymaster_proxy_token,
+        verify_paymaster_proxy_token,
+    )
+
+    assert chain_config(8453)["usdc"] == USDC_BASE
+    assert chain_config(8453)["weth"] == WETH_BASE
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "test-secret-that-is-long-enough-for-live-mode")
+    monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test")
+    monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test")
+    monkeypatch.setenv("PIMLICO_BASE_SPONSORSHIP_POLICY_ID", "sp_base_test")
+    assert pimlico_rpc_url(8453) == "https://api.pimlico.io/v2/8453/rpc?apikey=pimlico-test"
+    assert pimlico_policy_id(8453) == "sp_base_test"
+    expiry, signature = make_paymaster_proxy_token(8453, now=1000)
+    assert verify_paymaster_proxy_token(expiry, signature, 8453, now=1001)
+    assert not verify_paymaster_proxy_token(expiry, signature, 1, now=1001)
+
+
+def test_base_configuration_does_not_fall_back_to_ethereum_policy(monkeypatch):
+    from ailene.live import pimlico_policy_id
+
+    monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_ethereum_only")
+    monkeypatch.delenv("PIMLICO_BASE_SPONSORSHIP_POLICY_ID", raising=False)
+    assert pimlico_policy_id(8453) == ""
