@@ -432,6 +432,110 @@ async def market_stream(
     )
 
 
+
+# Public DEX market data — no wallet, operator token, or private API key.
+# GeckoTerminal Public API is keyless; responses are cached by the provider.
+GECKOTERMINAL_URL = "https://api.geckoterminal.com/api/v2"
+PUBLIC_DEX_NETWORKS = {"eth", "base", "arbitrum", "optimism", "polygon_pos", "bsc"}
+
+
+async def _geckoterminal_get(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    response = await _provider_client().get(
+        f"{GECKOTERMINAL_URL}/{path.lstrip('/')}",
+        params=params or {},
+        headers={"accept": "application/json;version=20230203"},
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+@app.get("/api/dex/pools")
+async def public_dex_pools(network: str = Query(default="base")):
+    """Public trending DEX pools, no wallet or private credentials required."""
+    network = network.lower().strip()
+    if network not in PUBLIC_DEX_NETWORKS:
+        raise HTTPException(status_code=422, detail="Unsupported network.")
+    try:
+        payload = await _geckoterminal_get(
+            f"networks/{network}/trending_pools",
+            {"include": "base_token,quote_token,dex", "duration": "1h"},
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Public DEX data provider returned {exc.response.status_code}.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Public DEX data unavailable: {exc}") from exc
+    pools = []
+    for item in payload.get("data", []):
+        attrs = item.get("attributes", {})
+        pools.append({
+            "id": item.get("id"),
+            "address": attrs.get("address") or (item.get("id", "").split("_", 1)[-1]),
+            "name": attrs.get("name"),
+            "base_token_price_usd": attrs.get("base_token_price_usd"),
+            "quote_token_price_usd": attrs.get("quote_token_price_usd"),
+            "reserve_in_usd": attrs.get("reserve_in_usd"),
+            "volume_usd": attrs.get("volume_usd", {}),
+            "price_change_percentage": attrs.get("price_change_percentage", {}),
+            "transactions": attrs.get("transactions", {}),
+            "pool_created_at": attrs.get("pool_created_at"),
+            "dex_id": item.get("relationships", {}).get("dex", {}).get("data", {}).get("id"),
+        })
+    return {
+        "provider": "GeckoTerminal Public API",
+        "network": network,
+        "wallet_required": False,
+        "api_key_required": False,
+        "data_timestamp": datetime.now(timezone.utc).isoformat(),
+        "cache_note": "Provider data is cached; not a tick-by-tick exchange feed.",
+        "pools": pools,
+    }
+
+
+@app.get("/api/dex/history")
+async def public_dex_history(
+    network: str = Query(default="base"),
+    pool_address: str = Query(..., min_length=42, max_length=42),
+    timeframe: str = Query(default="hour"),
+    aggregate: int = Query(default=1),
+    limit: int = Query(default=48, ge=1, le=200),
+):
+    """Public OHLCV history for a DEX pool, no wallet or private credentials required."""
+    network = network.lower().strip()
+    timeframe = timeframe.lower().strip()
+    if network not in PUBLIC_DEX_NETWORKS:
+        raise HTTPException(status_code=422, detail="Unsupported network.")
+    if timeframe not in {"minute", "hour", "day"}:
+        raise HTTPException(status_code=422, detail="Timeframe must be minute, hour, or day.")
+    allowed_aggregates = {"minute": {1, 5, 15}, "hour": {1, 4, 12}, "day": {1}}
+    if aggregate not in allowed_aggregates[timeframe]:
+        raise HTTPException(status_code=422, detail="Unsupported candle aggregation.")
+    if not re.fullmatch(r"0x[a-fA-F0-9]{40}", pool_address):
+        raise HTTPException(status_code=422, detail="Invalid pool address.")
+    try:
+        payload = await _geckoterminal_get(
+            f"networks/{network}/pools/{pool_address}/ohlcv/{timeframe}",
+            {"aggregate": aggregate, "limit": limit, "currency": "usd"},
+        )
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Public DEX history provider returned {exc.response.status_code}.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Public DEX history unavailable: {exc}") from exc
+    candles = payload.get("data", {}).get("attributes", {}).get("ohlcv_list", [])
+    return {
+        "provider": "GeckoTerminal Public API",
+        "network": network,
+        "pool_address": pool_address,
+        "timeframe": timeframe,
+        "aggregate": aggregate,
+        "wallet_required": False,
+        "api_key_required": False,
+        "candles": [
+            {"timestamp": row[0], "open": row[1], "high": row[2], "low": row[3], "close": row[4], "volume_usd": row[5]}
+            for row in candles if isinstance(row, list) and len(row) >= 6
+        ],
+    }
+
+
 NEWS_FEEDS = (
     ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
     ("Cointelegraph", "https://cointelegraph.com/rss"),
