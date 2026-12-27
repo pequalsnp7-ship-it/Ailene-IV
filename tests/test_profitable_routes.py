@@ -64,7 +64,7 @@ def test_profitable_route_scan_requires_exactly_1000_lanes():
 
 
 def test_profit_floor_cannot_be_configured_below_25():
-    with pytest.raises(ValueError, match="cannot be lower than $25"):
+    with pytest.raises(ValueError, match=r"cannot be lower than \\$25"):
         scan_profitable_routes(
             make_lanes(), ((1.0, 0.0),), min_net_profit_usd=Decimal("1")
         )
