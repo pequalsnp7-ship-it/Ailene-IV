@@ -25,12 +25,15 @@ from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
     WETH_MAINNET,
+    USDC_BASE,
+    WETH_BASE,
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
     make_paymaster_proxy_token,
     pimlico_proxy,
     UNISWAP_URL,
+    chain_config,
     validate_address,
     validate_amount_usdc,
     verify_paymaster_proxy_token,
@@ -54,6 +57,8 @@ def _provider_client() -> httpx.AsyncClient:
 
 
 async def _uniswap_post_pooled(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+    chain_id = int(payload.get("chainId") or payload.get("tokenInChainId") or 1)
+    require_live_configuration(chain_id)
     response = await _provider_client().post(
         f"{UNISWAP_URL}/{endpoint}",
         headers={"x-api-key": os.environ["UNISWAP_API_KEY"], "accept": "application/json",
@@ -139,8 +144,9 @@ class DexQuoteCompareRequest(BaseModel):
 
 class LiveSwapRequest(BaseModel):
     wallet_address: str
+    chain_id: int = Field(default=8453, ge=1)
     amount_usdc: str = "5"
-    token_out: str = WETH_MAINNET
+    token_out: str = WETH_BASE
 
 
 class LiveSwapBuildRequest(BaseModel):
@@ -149,27 +155,29 @@ class LiveSwapBuildRequest(BaseModel):
     signature: str | None = None
 
 
-def _operator(authorization: str | None) -> None:
+def _operator(authorization: str | None, chain_id: int = 1) -> None:
     try:
-        authorize_operator(authorization)
+        authorize_operator(authorization, chain_id)
     except LiveExecutionUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str]:
+def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int, str]:
     try:
         wallet = validate_address(request.wallet_address, "wallet_address")
         token_out = validate_address(request.token_out, "token_out")
         amount = validate_amount_usdc(request.amount_usdc)
-    except ValueError as exc:
+        chain = chain_config(request.chain_id)
+    except (ValueError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if token_out.lower() == USDC_MAINNET.lower():
+    token_in = chain["usdc"]
+    if token_out.lower() == token_in.lower():
         raise HTTPException(status_code=422, detail="Input and output tokens must differ.")
     if Decimal(amount) / Decimal(1_000_000) > Decimal("5000000"):
         raise HTTPException(status_code=422, detail="Trade exceeds hard $5,000,000 notional ceiling.")
-    return wallet, token_out, amount
+    return wallet, token_out, amount, request.chain_id, token_in
 
 
 @app.get("/health")
@@ -252,30 +260,35 @@ async def stop_agents(authorization: str | None = Header(default=None)):
 
 
 @app.get("/api/live/status")
-def live_status() -> dict[str, Any]:
-    """Expose readiness and missing variable NAMES only; never return secret values."""
+def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
+    """Expose chain-specific readiness and missing variable NAMES only."""
     missing: list[str] = []
+    try:
+        config = chain_config(chain_id)
+    except LiveExecutionUnavailable as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if os.getenv("LIVE_TRADING_ENABLED", "").lower() != "true":
         missing.append("LIVE_TRADING_ENABLED=true")
     token = os.getenv("LIVE_OPERATOR_TOKEN", "")
     if len(token) < 32 or token == "replace-with-a-long-random-secret":
         missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
     if not os.getenv("UNISWAP_API_KEY"):
-        missing.append("UNISWAP_API_KEY")
+        missing.append("UNISWAP_API_KEY (Uniswap Developer Platform)")
     from .live import pimlico_rpc_url, pimlico_policy_id
     try:
-        pimlico_rpc_url()
+        pimlico_rpc_url(chain_id)
     except LiveExecutionUnavailable:
-        missing.append("PIMLICO_RPC_URL or PIMLICO_API_KEY")
-    if not pimlico_policy_id():
-        missing.append("PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)")
+        missing.append(config["rpc_env"] + " or PIMLICO_API_KEY")
+    if not pimlico_policy_id(chain_id):
+        missing.append(config["policy_env"])
     return {
         "configured": not missing,
         "missing_configuration": missing,
         "state": "ready" if not missing else "configuration_required",
-        "chain": "Ethereum Mainnet",
+        "chain": config["name"],
+        "chain_id": chain_id,
         "operator_token_required": True,
-        "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID") or None,
+        "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
     }
 
 
@@ -284,15 +297,15 @@ async def live_check_approval(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
         "walletAddress": wallet,
-        "token": USDC_MAINNET,
+        "token": token_in,
         "amount": amount,
-        "chainId": 1,
+        "chainId": chain_id,
         "tokenOut": token_out,
-        "tokenOutChainId": 1,
+        "tokenOutChainId": chain_id,
     }
     try:
         result = await _uniswap_post_pooled("check_approval", payload)
@@ -303,9 +316,9 @@ async def live_check_approval(
     return result
 
 
-async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
+async def _coingecko_reference_prices(token_out: str, chain_id: int, token_in: str) -> dict[str, Any]:
     """Fetch independent USD spot references for USDC and the output token."""
-    addresses = f"{USDC_MAINNET},{token_out}"
+    addresses = f"{token_in},{token_out}"
     params = {
         "contract_addresses": addresses,
         "vs_currencies": "usd",
@@ -316,6 +329,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
     demo_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
     pro_key = os.getenv("COINGECKO_PRO_API_KEY", "").strip()
     base = "https://api.coingecko.com/api/v3"
+    platform = "base" if chain_id == 8453 else "ethereum"
     if pro_key:
         base = "https://pro-api.coingecko.com/api/v3"
         headers["x-cg-pro-api-key"] = pro_key
@@ -323,13 +337,13 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         headers["x-cg-demo-api-key"] = demo_key
     client = _provider_client()
     response = await client.get(
-            f"{base}/simple/token_price/ethereum",
+            f"{base}/simple/token_price/{platform}",
             params=params,
         headers=headers,
     )
     response.raise_for_status()
     data = response.json()
-    usdc = data.get(USDC_MAINNET.lower(), {})
+    usdc = data.get(token_in.lower(), {})
     output = data.get(token_out.lower(), {})
     if not usdc.get("usd") or not output.get("usd"):
         raise LiveExecutionUnavailable(
@@ -337,7 +351,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         )
     return {
         "provider": "CoinGecko",
-        "chain": "ethereum",
+        "chain": platform,
         "vs_currency": "usd",
         "usdc": {
             "price_usd": usdc["usd"],
@@ -358,14 +372,14 @@ async def live_quote(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
         "type": "EXACT_INPUT",
         "amount": amount,
-        "tokenInChainId": 1,
-        "tokenOutChainId": 1,
-        "tokenIn": USDC_MAINNET,
+        "tokenInChainId": chain_id,
+        "tokenOutChainId": chain_id,
+        "tokenIn": token_in,
         "tokenOut": token_out,
         "swapper": wallet,
         "slippageTolerance": 0.5,
@@ -375,9 +389,9 @@ async def live_quote(
         # Uniswap is the executable venue quote; CoinGecko is the independent USD market reference.
         result, market_reference = await asyncio.gather(
             uniswap_post("quote", payload),
-            _coingecko_reference_prices(token_out),
+            _coingecko_reference_prices(token_out, chain_id, token_in),
         )
-        expiry, signature = make_paymaster_proxy_token()
+        expiry, signature = make_paymaster_proxy_token(chain_id)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Live quote provider failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
@@ -399,7 +413,7 @@ async def market_stream(
 ):
     """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
     _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
 
     async def events():
         while True:
@@ -409,9 +423,9 @@ async def market_stream(
                 payload = {
                     "type": "EXACT_INPUT",
                     "amount": amount,
-                    "tokenInChainId": 1,
-                    "tokenOutChainId": 1,
-                    "tokenIn": USDC_MAINNET,
+                    "tokenInChainId": chain_id,
+                    "tokenOutChainId": chain_id,
+                    "tokenIn": token_in,
                     "tokenOut": token_out,
                     "swapper": wallet,
                     "slippageTolerance": 0.5,
@@ -419,7 +433,7 @@ async def market_stream(
                 }
                 uniswap_quote, reference = await asyncio.gather(
                     _uniswap_post_pooled("quote", payload),
-                    _coingecko_reference_prices(token_out),
+                    _coingecko_reference_prices(token_out, chain_id, token_in),
                 )
                 packet = {
                     "type": "market",
@@ -781,8 +795,10 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
+    quote_chain = int(request.quote.get("chainId") or request.quote.get("input", {}).get("token", {}).get("chainId") or 8453)
+    if quote_chain not in (1, 8453):
+        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet and Base quotes are accepted.")
+    _operator(authorization, quote_chain)
     payload: dict[str, Any] = {"quote": request.quote}
     if request.permit_data is not None:
         payload["permitData"] = request.permit_data
@@ -801,11 +817,12 @@ async def live_paymaster_proxy(
     payload: Any = Body(...),
     expiry: int = Query(...),
     signature: str = Query(...),
+    chain_id: int = Query(default=8453),
 ):
-    if not verify_paymaster_proxy_token(expiry, signature):
+    if not verify_paymaster_proxy_token(expiry, signature, chain_id):
         raise HTTPException(status_code=401, detail="Expired or invalid paymaster proxy token.")
     try:
-        status, result = await pimlico_proxy(payload)
+        status, result = await pimlico_proxy(payload, chain_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
