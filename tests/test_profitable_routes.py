@@ -23,7 +23,7 @@ def route_request(sell_price: str) -> OpportunityRequest:
     )
     return OpportunityRequest(
         buy=buy, sell=sell, notional_usd=Decimal("10000"),
-        estimated_gas_usd=Decimal("1"), estimated_slippage_bps=Decimal("10"),
+        estimated_gas_usd=Decimal("1"),\n        gas_estimate_source="live_base_gas_and_pimlico_estimate",\n        gas_estimate_observed_at=now, estimated_slippage_bps=Decimal("10"),
     )
 
 
