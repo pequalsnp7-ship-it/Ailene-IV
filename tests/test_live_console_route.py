@@ -136,6 +136,7 @@ def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison():
     assert 'id="compareQuotes"' in page
     assert "cbBTC" in page and "AERO" in page and "WETH" in page and "USDC" in page
     assert "PancakeSwap" in page and "pairWethFai" in page and "pairWethOvpp" in page
+    assert "Quote pair" in page and "/api/dex/token-decimals" in page
     assert "/api/dex/compare-quotes" in page
     assert "wallet_sendCalls" not in page[page.index("async function compareBaseQuotes"):page.index('let provider, wallet')]
     assert 'id="dexVenueFilter"' in page
@@ -250,3 +251,23 @@ def test_aerodrome_quote_uses_base_units_and_optional_configured_endpoint(monkey
     aerodrome = next(item for item in quotes if item["provider"] == "Aerodrome Swap API")
     assert aerodrome["available"] is True
     assert aerodrome["quote"]["output"]["amount_wei"] == "876388"
+
+
+
+def test_public_token_decimals_uses_base_rpc(monkeypatch):
+    import ailene.api as api
+
+    async def fake_rpc_read(network, method, params):
+        assert network == "base"
+        assert method == "eth_call"
+        assert params[0]["data"] == "0x313ce567"
+        assert params[1] == "latest"
+        return {"provider": "publicnode", "result": "0x08"}
+
+    monkeypatch.setattr(api, "rpc_read", fake_rpc_read)
+    response = TestClient(api.app).get(
+        "/api/dex/token-decimals?token_address=0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf"
+    )
+    assert response.status_code == 200
+    assert response.json()["decimals"] == 8
+    assert response.json()["provider"] == "publicnode"
