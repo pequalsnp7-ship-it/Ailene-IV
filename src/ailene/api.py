@@ -564,7 +564,7 @@ async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
         "eth": "ethereum", "base": "base", "arbitrum": "arbitrum",
         "optimism": "optimism", "polygon_pos": "polygon", "bsc": "bsc",
     }
-    queries = ("WETH", "cbBTC", "AERO", "USDC")
+    queries = ("WETH", "cbBTC", "AERO", "USDC", "FAI", "OVPP")
     responses = await asyncio.gather(
         *(
             _provider_client().get(
@@ -635,8 +635,35 @@ async def public_dex_pools(network: str = Query(default="base")):
         "data_timestamp": datetime.now(timezone.utc).isoformat(),
         "cache_note": "Multi-token public market discovery; cached/indicative pool data, not executable quotes.",
         "provider_fallback": False,
-        "search_universe": ["WETH", "cbBTC", "AERO", "USDC"],
+        "search_universe": ["WETH", "cbBTC", "AERO", "USDC", "FAI", "OVPP"],
         "pools": pools,
+    }
+
+
+@app.get("/api/dex/token-decimals")
+async def public_token_decimals(token_address: str = Query(..., min_length=42, max_length=42)):
+    """Read ERC-20 decimals from Base RPC for a token discovered in public pool data."""
+    if not re.fullmatch(r"0x[a-fA-F0-9]{40}", token_address):
+        raise HTTPException(status_code=422, detail="token_address must be a valid EVM address.")
+    try:
+        result = await rpc_read(
+            "base",
+            "eth_call",
+            [{"to": token_address, "data": "0x313ce567"}, "latest"],
+        )
+        raw = result.get("result")
+        if not isinstance(raw, str) or not raw.startswith("0x") or len(raw) < 3:
+            raise ValueError("ERC-20 decimals() returned no ABI value.")
+        decimals = int(raw, 16)
+        if not 0 <= decimals <= 36:
+            raise ValueError(f"ERC-20 decimals value {decimals} is outside the supported range.")
+    except (RuntimeError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read token decimals from Base RPC: {exc}") from exc
+    return {
+        "token_address": token_address,
+        "decimals": decimals,
+        "provider": result.get("provider"),
+        "observed_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
