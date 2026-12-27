@@ -41,7 +41,8 @@ def rpc_candidates(network: str) -> list[tuple[str, str]]:
     # inserted ahead of public endpoints when configured.
     infura_key = os.getenv("INFURA_API_KEY", "").strip()
     if infura_key:
-        candidates.append(("infura_keyed", f"https://{network}-mainnet.infura.io/v3/{infura_key}"))
+        infura_host = "mainnet" if network == "ethereum" else "base-mainnet"
+        candidates.append(("infura_keyed", f"https://{infura_host}.infura.io/v3/{infura_key}"))
 
     for env_name, provider_name in (
         ("BASE_CHAINSTACK_RPC_URL" if network == "base" else "ETHEREUM_CHAINSTACK_RPC_URL", "chainstack_custom"),
