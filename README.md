@@ -76,7 +76,7 @@ Run the console behind HTTPS and an authenticated operator-only deployment. The 
 
 - `LIVE_TRADING_ENABLED` defaults to false.
 - There is no private-key loading or server-side transaction signing.
-- The live console will not submit if MetaMask lacks atomic call batching or the Pimlico paymaster capability.
+- The live console will not submit unless the connected wallet reports both atomic call batching and ERC-7677 `paymasterService` support for Base. MetaMask's documented `wallet_getCapabilities` response currently documents atomic support only; use a compatible smart wallet/provider for Pimlico-sponsored execution.
 - Quotes are time-sensitive. Always review token, amount, minimum received, route, and slippage in the wallet before approval.
 - A wallet acceptance response is not a confirmed on-chain receipt.
 - Fork/testnet validation and an independent security review remain outstanding before unattended or automated execution.
@@ -98,7 +98,7 @@ See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYN
 
 ## Next milestones
 
-1. Connect live cross-DEX exact-input buy/sell quotes, validate both legs against fresh executable calldata, and require at least $25 projected net profit after fees, slippage, and the fixed $0.25 Base gas allowance.
+1. Connect live cross-DEX exact-input buy/sell quotes, validate both legs against fresh executable calldata, and require at least $25 projected net profit after fees, slippage, and the actual live Base gas/sponsorship cost.
 2. Run the CI suite and validate the console against the exact connected MetaMask build on Base.
 3. Verify both swap legs can be submitted atomically and confirmed by a Base receipt before enabling autonomous execution.
 4. Add persistent trade receipts and monitoring before enabling any unattended execution.
