@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ailene-iv"
 version = "0.2.0"
-description = "Paper-first cross-DEX arbitrage research engine"
+description = "Live cross-DEX arbitrage and wallet execution engine"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.110,<1", "uvicorn[standard]>=0.27,<1", "pydantic>=2.6,<3", "httpx>=0.27,<1"]
