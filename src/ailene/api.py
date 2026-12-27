@@ -113,6 +113,7 @@ class DexQuoteCompareRequest(BaseModel):
     amount: str
     swapper: str | None = None
     max_slippage: float = Field(default=0.005, gt=0, le=0.05)
+    token_in_decimals: int = Field(default=18, ge=0, le=36)
 
 
 class LiveSwapRequest(BaseModel):
@@ -458,10 +459,10 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
             "swapper": request.swapper,
             "slippageTolerance": request.max_slippage * 100,
             "routingPreference": "BEST_PRICE",
+            "protocols": ["V2", "V3", "V4"],
         }
-        # Quote comparison is read-only. It needs the Uniswap quote key, but
-        # must not be gated by LIVE_TRADING_ENABLED, operator auth, or Pimlico:
-        # those controls apply to transaction preparation/submission, not market discovery.
+        # Read-only quote comparison requires the Uniswap key, not live execution,
+        # operator authorization, or Pimlico sponsorship configuration.
         response = await _provider_client().post(
             f"{UNISWAP_URL}/quote",
             headers={
@@ -474,15 +475,38 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         response.raise_for_status()
         return response.json()
 
+    async def aerodrome_quote():
+        endpoint = os.getenv("AERODROME_QUOTE_API_URL", "").strip()
+        if not endpoint:
+            return {"available": False, "reason": "AERODROME_QUOTE_API_URL is not configured; Aerodrome pools remain visible in public discovery."}
+        parsed = httpx.URL(endpoint)
+        if parsed.scheme != "https" or not parsed.host or parsed.path.rstrip("/").split("/")[-1] != "quote":
+            return {"available": False, "reason": "AERODROME_QUOTE_API_URL must be an HTTPS Aerodrome /v1/quote endpoint."}
+        human_amount = Decimal(request.amount) / (Decimal(10) ** request.token_in_decimals)
+        response = await _provider_client().get(
+            endpoint,
+            params={
+                "quotetarget": "base",
+                "from_token": request.token_in,
+                "to_token": request.token_out,
+                "amount": format(human_amount, "f"),
+                "slippage": str(request.max_slippage),
+            },
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def capture(name, operation):
         try:
             return {"provider": name, "available": True, "quote": await operation()}
         except Exception as exc:
             return {"provider": name, "available": False, "error": str(exc)[:300]}
 
-    sushi, uniswap = await asyncio.gather(
+    sushi, uniswap, aerodrome = await asyncio.gather(
         capture("Sushi API v7", sushi_quote),
         capture("Uniswap Trading API", uniswap_quote),
+        capture("Aerodrome Swap API", aerodrome_quote),
     )
     return {
         "chain": chain,
@@ -490,8 +514,8 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         "amount_in_base_units": request.amount,
         "quote_only": True,
         "transaction_submitted": False,
-        "quotes": [sushi, uniswap],
-        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap requires UNISWAP_API_KEY and a swapper address; Sushi can quote without a wallet. Refresh and simulate both legs at the same block before M-311 profit evaluation.",
+        "quotes": [sushi, uniswap, aerodrome],
+        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap requires UNISWAP_API_KEY and a swapper address; Sushi can quote without a wallet; Aerodrome requires an operator-configured HTTPS AERODROME_QUOTE_API_URL. Public pool discovery is separate from executable quotes.",
     }
 
 
