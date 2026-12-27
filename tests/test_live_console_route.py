@@ -46,3 +46,28 @@ def test_live_status_reports_ready_when_all_required_settings_exist(monkeypatch)
     assert response.status_code == 200
     assert response.json()["configured"] is True
     assert response.json()["missing_configuration"] == []
+
+
+def test_agent_pool_controls_are_authenticated_and_bounded(monkeypatch):
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+    monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
+    monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test-secret")
+    monkeypatch.setenv("PIMLICO_API_KEY", "pimlico-test-secret")
+    monkeypatch.setenv("PIMLICO_SPONSORSHIP_POLICY_ID", "sp_test_policy")
+    with TestClient(app) as client:
+        assert client.get("/api/agents/status").json()["requested_agents"] == 1
+        assert client.post("/api/agents/start").status_code == 401
+        headers = {"Authorization": "Bearer " + "x" * 40}
+        assert client.put("/api/agents/count", json={"agents": 501}, headers=headers).status_code == 422
+        updated = client.put("/api/agents/count", json={"agents": 12}, headers=headers)
+        assert updated.status_code == 200
+        assert updated.json()["requested_agents"] == 12
+        started = client.post("/api/agents/start", headers=headers)
+        assert started.status_code == 200
+        assert started.json()["active_agents"] == 12
+        assert started.json()["mode"] == "standby"
+        assert started.json()["engine_ready"] is False
+        stopped = client.post("/api/agents/stop", headers=headers)
+        assert stopped.status_code == 200
+        assert stopped.json()["active_agents"] == 0
+        assert stopped.json()["running"] is False
