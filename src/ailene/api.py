@@ -15,12 +15,10 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .engine import analyze_opportunity, rank_m311_decisions
+from .engine import rank_m311_decisions
 from .m311_population import LANE_COUNT, M311Lane
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
-from .models import OpportunityRequest, TraderProfile
-from .paper import PaperBroker
-from .risk import RiskLimits, evaluate
+from .models import OpportunityRequest
 from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
@@ -40,8 +38,7 @@ from .live import (
     require_live_configuration,
 )
 
-app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
-broker = PaperBroker()
+app = FastAPI(title="AILENE IV API", version="0.2.0", description="Live-market arbitrage and wallet execution API")
 
 # Shared HTTP/2 keep-alive pool reduces repeated TLS setup on quote refreshes.
 _provider_http: httpx.AsyncClient | None = None
@@ -84,33 +81,6 @@ async def close_provider_client() -> None:
         await _provider_http.aclose()
     _provider_http = None
 
-# Process-local standby control plane. These slots do not place trades.
-agent_pool: dict[str, Any] = {
-    "running": False, "requested_agents": 1, "active_agents": 0,
-    "mode": "stopped", "engine_ready": False,
-    "message": "Execution adapter is not connected; agent slots cannot trade.",
-}
-agent_pool_lock = asyncio.Lock()
-agent_stop_event: asyncio.Event | None = None
-agent_tasks: list[asyncio.Task] = []
-
-
-async def _standby_agent(agent_id: int, stop_event: asyncio.Event) -> None:
-    while not stop_event.is_set():
-        try:
-            await asyncio.wait_for(stop_event.wait(), timeout=15.0)
-        except asyncio.TimeoutError:
-            pass
-
-
-class AgentPoolRequest(BaseModel):
-    agents: int = Field(ge=1, le=500)
-limits = RiskLimits(
-    max_position_usd=Decimal("5000000"),
-    max_daily_loss_usd=Decimal("900000"),
-    max_slippage_bps=Decimal(os.getenv("MAX_SLIPPAGE_BPS", "50")),
-    min_net_edge_bps=Decimal(os.getenv("MIN_NET_EDGE_BPS", "30")),
-)
 
 
 class M311LaneInput(BaseModel):
@@ -185,7 +155,7 @@ def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    return {"status": "ok", "mode": "paper", "live_trading_enabled": False, "live_chain": "Base", "live_route_gate_ready": False}
+    return {"status": "ok", "mode": "live-only", "live_trading_enabled": live_is_configured(8453), "live_chain": "Base"}
 
 
 @app.get("/", include_in_schema=False)
@@ -872,39 +842,3 @@ def m311_profitable_routes(request: ProfitableRouteScanRequest):
         "ranked_profitable_routes": eligible,
         "pruned_routes": [item for item in ranked if item.pruned],
     }
-
-
-@app.post("/api/opportunities/analyze")
-def analyze(request: OpportunityRequest):
-    try:
-        opportunity = analyze_opportunity(request)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    decision = evaluate(
-        opportunity,
-        limits,
-        estimated_slippage_bps=request.estimated_slippage_bps,
-    )
-    return {"opportunity": opportunity, "risk": decision}
-
-
-@app.post("/api/paper/execute")
-def paper_execute(request: OpportunityRequest, profile: TraderProfile = TraderProfile.NORMAL):
-    try:
-        opportunity = analyze_opportunity(request)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    decision = evaluate(
-        opportunity,
-        limits,
-        estimated_slippage_bps=request.estimated_slippage_bps,
-        profile=profile,
-    )
-    if not decision.approved:
-        raise HTTPException(status_code=409, detail={"approved": False, "reasons": decision.reasons})
-    return broker.execute(opportunity, decision, profile)
-
-
-@app.get("/api/paper/history")
-def paper_history():
-    return broker.history()
