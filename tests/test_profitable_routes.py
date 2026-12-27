@@ -45,7 +45,7 @@ def test_all_1000_route_lanes_are_evaluated_and_profitable_route_ranks_first():
     assert ranked[0].eligible
     assert ranked[0].net_profit_usd >= MIN_NET_PROFIT_USD
     assert ranked[1].pruned
-    assert ranked[1].reason == "projected net profit below $25 floor after venue fees and slippage"
+    assert ranked[1].reason == "projected net profit below $25 floor after venue fees, slippage, and gas"
 
 
 def test_eigenspace_never_rescues_a_route_below_25_dollars():
