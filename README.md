@@ -60,9 +60,9 @@ Run the console behind HTTPS and an authenticated operator-only deployment. The 
 
 ## Public DEX market data\n\n- `GET /api/dex/pools?network=base` returns public trending pools, price, liquidity, 24-hour volume and price-change data. Supported networks include Base and Ethereum.\n- `GET /api/dex/history?network=base&pool_address=0x...&timeframe=hour&aggregate=1&limit=48` returns historical OHLCV candles for a selected pool.\n- Both endpoints use the keyless GeckoTerminal Public API. They do not require a connected wallet, operator token, Uniswap API key, or Pimlico credentials.\n- Public pool data is provider-cached (approximately one minute) and subject to public rate limits; it is not a tick-by-tick execution quote. Historical candles describe the selected pool, not a consolidated token-wide price.\n\n## Current implementation
 
-- Python core: live market discovery, executable quote comparison, net-edge calculation, and wallet execution adapters.
+- Python core: public market discovery, provider quote comparison, net-edge calculation, and wallet execution adapters. The cross-DEX scanner does not yet generate and execute a complete two-leg arbitrage cycle.
 - FastAPI service: health, public DEX discovery, profitable-route ranking, and protected live-provider proxy endpoints.
-- Browser console: public GeckoTerminal DEX market board and historical pool candles; separately, MetaMask wallet capability checks, Uniswap quote/approval/swap flow, Pimlico paymaster proxy, and wallet receipt polling.
+- Browser console: public DexScreener pool discovery and historical pool candles; separately, a manually approved single-venue Uniswap swap flow with MetaMask, Pimlico sponsorship, and wallet receipt polling. This is not an autonomous arbitrage trader.
 - Unit tests for quote validation, route economics, and live input/token validation.
 
 ## Safety boundary
@@ -91,7 +91,7 @@ See [the universal polynomial 3-SAT research specification](docs/UNIVERSAL_POLYN
 
 ## Next milestones
 
-1. Run the CI suite and validate the console against the exact connected MetaMask build.
-2. Confirm MetaMask reports ERC-7677 paymaster service support for Ethereum Mainnet.
-4. Run the initial $5 mainnet test only after the wallet's exact quote and batch are reviewed.
+1. Connect live cross-DEX exact-input buy/sell quotes, validate both legs against fresh executable calldata, and require at least $25 projected net profit after fees, slippage, and the fixed $0.25 Base gas allowance.
+2. Run the CI suite and validate the console against the exact connected MetaMask build on Base.
+3. Verify both swap legs can be submitted atomically and confirmed by a Base receipt before enabling autonomous execution.
 5. Add persistent trade receipts and monitoring before enabling any unattended execution.
