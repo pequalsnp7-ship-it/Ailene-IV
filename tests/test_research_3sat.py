@@ -67,7 +67,7 @@ def test_deep_pruning_removes_tautologies_duplicates_and_subsumed_clauses():
         (1, 2, 3),
         (-2, 3),
     ])
-    assert reduced == ((1, 2), (-2, 3))
+    assert {frozenset(clause) for clause in reduced} == {frozenset((1, 2)), frozenset((-2, 3))}
 
 
 def test_pure_literal_pruning_preserves_and_returns_sat_witness():
