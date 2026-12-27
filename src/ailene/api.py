@@ -416,7 +416,7 @@ async def rpc_latest_block(network: str = Query(default="base")):
 
 @app.post("/api/dex/compare-quotes")
 async def compare_dex_quotes(request: DexQuoteCompareRequest):
-    """Compare read-only Sushi and Uniswap exact-input quotes; no live-trading or Pimlico configuration is needed."""
+    """Compare read-only Sushi, Uniswap and optional Aerodrome exact-input quotes."""
     if request.chain_id not in {1, 8453}:
         raise HTTPException(status_code=422, detail="Only Ethereum Mainnet (1) and Base (8453) are supported.")
     address_pattern = r"0x[a-fA-F0-9]{40}"
@@ -499,7 +499,10 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
 
     async def capture(name, operation):
         try:
-            return {"provider": name, "available": True, "quote": await operation()}
+            result = await operation()
+            if isinstance(result, dict) and result.get("available") is False:
+                return {"provider": name, **result}
+            return {"provider": name, "available": True, "quote": result}
         except Exception as exc:
             return {"provider": name, "available": False, "error": str(exc)[:300]}
 
