@@ -394,6 +394,7 @@ async def live_quote(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
+    _require_m311_live_route_gate(request.chain_id)
     _operator(authorization, request.chain_id)
     wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
@@ -817,7 +818,6 @@ async def live_swap_build(
     request: LiveSwapBuildRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
     quote_chain = int(request.quote.get("chainId") or request.quote.get("input", {}).get("token", {}).get("chainId") or 8453)
     _require_m311_live_route_gate(quote_chain)
     if quote_chain not in (1, 8453):
