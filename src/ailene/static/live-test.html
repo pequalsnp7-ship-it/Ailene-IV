@@ -9,7 +9,7 @@ main{background:#1a2330;border:1px solid #344256;border-radius:14px;padding:20px
 h1{font-size:1.45rem;margin-top:0}label{display:block;margin:14px 0 6px;color:#b9c6d8}
 input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #52647c;background:#0e1621;color:#fff}
 button{margin:14px 8px 0 0;padding:12px 16px;border:0;border-radius:8px;background:#8ab4f8;color:#10151d;font-weight:700}
-button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d131c;padding:12px;border-radius:8px}
+button:disabled{opacity:.45}input[type=range]{padding:0;accent-color:#8ab4f8}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d131c;padding:12px;border-radius:8px}
 .small{color:#a9b6c8;font-size:.9rem}.warning{color:#ffcf83}.ok{color:#9ee6b0}
 </style>
 </head>
@@ -20,6 +20,14 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label>Output token address (Ethereum mainnet)</label><input id="tokenOut" value="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2">
+<section style="margin:22px 0;padding:16px;border:1px solid #52647c;border-radius:10px">
+<h2 style="font-size:1.1rem;margin:0 0 8px">Autonomous agent pool</h2>
+<label for="agentCount">Agent volume: <strong id="agentCountValue">1</strong> / 500</label>
+<input id="agentCount" type="range" min="1" max="500" step="1" value="1" style="width:100%">
+<button id="agentStart" type="button">START AGENTS</button><button id="agentStop" type="button">STOP AGENTS</button>
+<p id="agentState" class="small">Stopped · execution adapter not connected</p>
+<p class="small warning">Standby control only: the market scanner and execution adapter are not connected. Starting agent slots does not place trades.</p>
+</section>
 <button id="connect">Connect MetaMask</button><button id="quote" disabled>Get live quote</button><button id="submit" disabled>Review and broadcast</button>
 <p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
 </main>
@@ -172,5 +180,33 @@ $("submit").onclick=async()=>{try{
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
    batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
 }finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+const agentCount=$("agentCount"), agentCountValue=$("agentCountValue"), agentState=$("agentState");
+agentCount.oninput=()=>{agentCountValue.textContent=agentCount.value;};
+async function agentApi(path,method="POST",body){return api(path,body||{}).catch(async e=>{throw e;});}
+async function refreshAgentStatus(){
+ try{
+  const r=await fetch("/api/agents/status",{cache:"no-store"});const s=await r.json();
+  agentCount.value=s.requested_agents||1;agentCountValue.textContent=agentCount.value;
+  agentState.textContent=(s.running?"STANDBY RUNNING":"STOPPED")+" · "+(s.active_agents||0)+" active slots · "+s.message;
+ }catch(e){agentState.textContent="Agent status unavailable: "+e.message;}
+}
+async function setAgentCount(){
+ const r=await fetch("/api/agents/count",{method:"PUT",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({agents:Number(agentCount.value)})});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not update agent count");
+ agentState.textContent=s.message+" · "+s.active_agents+" active slots";
+}
+agentCount.onchange=async()=>{try{await setAgentCount();}catch(e){agentState.textContent=e.message;}};
+$("agentStart").onclick=async()=>{try{
+ const c=await setAgentCount();
+ const r=await fetch("/api/agents/start",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not start agent slots");
+ agentState.textContent="STANDBY RUNNING · "+s.active_agents+" slots · "+s.message;
+}catch(e){agentState.textContent="START FAILED: "+e.message;}};
+$("agentStop").onclick=async()=>{try{
+ const r=await fetch("/api/agents/stop",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not stop agent pool");
+ agentState.textContent="STOPPED · "+s.message;
+}catch(e){agentState.textContent="STOP FAILED: "+e.message;}};
+refreshAgentStatus();
 refreshServerStatus();
 </script></body></html>
