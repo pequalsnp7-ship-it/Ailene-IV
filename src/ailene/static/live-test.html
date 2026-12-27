@@ -4,17 +4,63 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AILENE IV — Live test console</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui;background:#10151d;color:#e8edf5}body{max-width:760px;margin:24px auto;padding:0 16px}
-main{background:#1a2330;border:1px solid #344256;border-radius:14px;padding:20px}
-h1{font-size:1.45rem;margin-top:0}label{display:block;margin:14px 0 6px;color:#b9c6d8}
-input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #52647c;background:#0e1621;color:#fff}
-button{margin:14px 8px 0 0;padding:12px 16px;border:0;border-radius:8px;background:#8ab4f8;color:#10151d;font-weight:700}
-button:disabled{opacity:.45}input[type=range]{padding:0;accent-color:#8ab4f8}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d131c;padding:12px;border-radius:8px}
-.small{color:#a9b6c8;font-size:.9rem}.warning{color:#ffcf83}.ok{color:#9ee6b0}
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{color-scheme:dark;--bg:#05070b;--panel:#0c1119;--line:#1c2a3a;--muted:#7e91a8;--text:#eef4fc;--cyan:#65e4ff;--green:#73f0b0;--red:#ff6d7a;--amber:#ffc66d;font:15px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}body{max-width:1440px;margin:0 auto;padding:28px 28px 70px;background:radial-gradient(ellipse at 50% -18%,#15304a 0,transparent 44%),linear-gradient(180deg,#070b11,#05070b 55%);min-height:100vh}
+main{background:transparent;border:0;padding:0;max-width:none}
+h1{font-size:clamp(2rem,4vw,3.8rem);letter-spacing:-.065em;line-height:.98;margin:0;font-weight:800}
+h2{font-size:1rem;letter-spacing:.04em;text-transform:uppercase;margin:0 0 15px;color:#c5d4e6}
+label{display:block;margin:14px 0 6px;color:#a9bacd;font-size:.84rem}
+input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #34465b;background:#080e16;color:#fff}
+button{margin:14px 8px 0 0;padding:12px 16px;border:1px solid #2a5065;border-radius:8px;background:linear-gradient(135deg,#a1f0ff,#53b9dc);color:#04111a;font-weight:800;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=range]{padding:0;accent-color:var(--cyan)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;border-radius:8px;color:#b8cadc}
+.small{color:var(--muted);font-size:.88rem}.warning{color:var(--amber)}.ok{color:var(--green)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding:2px 0 22px;margin-bottom:35px}
+.brand{font:500 12px 'DM Mono',monospace;letter-spacing:.23em;color:var(--cyan)}
+.status-pill{font:11px 'DM Mono',monospace;color:var(--green);border:1px solid #24533f;padding:8px 11px;border-radius:30px;letter-spacing:.12em}
+.hero{display:grid;grid-template-columns:1.25fr .75fr;gap:30px;align-items:end;margin-bottom:28px}
+.eyebrow{font:11px 'DM Mono',monospace;color:var(--cyan);letter-spacing:.22em;margin-bottom:14px}
+.hero-copy{color:#91a4b9;max-width:670px;line-height:1.65;margin:18px 0 0}
+.hero-aside{border-left:1px solid #284056;padding:4px 0 4px 22px;color:#8fa4ba;font:12px/1.8 'DM Mono',monospace}
+.hero-aside strong{color:#e9f7ff;font-size:17px;display:block}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;margin:16px 0}
+.panel{background:linear-gradient(145deg,rgba(15,24,36,.96),rgba(8,13,21,.97));border:1px solid var(--line);border-radius:14px;padding:19px;box-shadow:0 16px 55px #0005;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);margin-right:7px}
+.mono{font:12px 'DM Mono',monospace;color:#a5b8cc}
+.ticker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.metric{background:#080e16;border:1px solid #1b2b3d;border-radius:10px;padding:14px;min-width:0}
+.metric .name{font:10px 'DM Mono',monospace;letter-spacing:.14em;color:#71879e}
+.metric .value{font-size:clamp(1.1rem,2.5vw,1.8rem);font-weight:800;letter-spacing:-.04em;margin:9px 0 3px;overflow-wrap:anywhere}
+.metric .sub{font:11px 'DM Mono',monospace;color:var(--muted)}
+.news-list{display:flex;flex-direction:column;gap:0;max-height:355px;overflow:auto}
+.news-item{padding:12px 0;border-bottom:1px solid #1b2938}
+.news-item:last-child{border:0}.news-item a{color:#dce9f7;text-decoration:none;font-weight:600;line-height:1.45}
+.news-item a:hover{color:var(--cyan)}.news-meta{font:10px 'DM Mono',monospace;color:#788da4;margin-top:7px}
+.breaking{font:9px 'DM Mono',monospace;color:#fff;background:#a52d42;padding:4px 7px;border-radius:3px;margin-right:7px;letter-spacing:.1em}
+.console{margin-top:22px}.console summary{cursor:pointer;color:#9cb1c7;font:11px 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase;padding:13px 0}
+.console-inner{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.agent-box{margin:22px 0;padding:16px;border:1px solid #34465b;border-radius:10px;background:#080e16}
+#result{max-height:310px;overflow:auto;font-size:11px}
+@media(max-width:800px){body{padding:18px 14px 45px}.hero,.grid{grid-template-columns:1fr}.hero-aside{border-left:0;border-top:1px solid #284056;padding:15px 0 0}.ticker-grid{grid-template-columns:1fr 1fr}.topbar{margin-bottom:25px}}
 </style>
 </head>
-<body><main>
-<h1>AILENE IV — Ethereum live test</h1>
+<body>
+<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">AUTONOMOUS MARKET INTELLIGENCE</div></div><div class="status-pill"><span class="live-dot"></span>LIVE DATA FEEDS</div></header>
+<section class="hero"><div><div class="eyebrow">MARKET OPERATIONS / ETHEREUM MAINNET</div><h1>From orbit<br>to the trading floor.</h1><p class="hero-copy">A real-time command view for digital asset markets. CoinGecko reference pricing. Uniswap executable quotes. Breaking crypto headlines. Proprietary execution logic stays server-side.</p></div><div class="hero-aside"><strong>MARKET INTELLIGENCE</strong>LIVE PRICE REFERENCE · ROUTE QUOTES<br>BREAKING NEWS · LOW-LATENCY UPDATES<br><span style="color:#65e4ff">PRIVATE BY DESIGN</span></div></section>
+<section class="grid">
+ <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Live market tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
+ <div class="ticker-grid">
+  <div class="metric"><div class="name">ETH / USD · COINGECKO</div><div id="ethPrice" class="value">—</div><div id="ethChange" class="sub">Awaiting reference feed</div></div>
+  <div class="metric"><div class="name">USDC / USD · COINGECKO</div><div id="usdcPrice" class="value">—</div><div class="sub">USD reference</div></div>
+  <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
+ </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
+ <div class="panel"><div class="panel-head"><h2>Breaking crypto wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
+</section>
+<main>
+<h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
 <p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
@@ -38,6 +84,67 @@ let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, 
 let broadcastRequested=false;
 const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
 const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
+const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
+function startNewsWire(){
+ const es=new EventSource("/api/news/stream");
+ es.onopen=()=>{$("newsStatus").textContent="LIVE";};
+ es.onerror=()=>{$("newsStatus").textContent="RECONNECTING";};
+ es.onmessage=(event)=>{
+  try{
+   const packet=JSON.parse(event.data),items=packet.items||[];
+   if(!items.length&&$("newsList").children.length)return;
+   const existing=new Set(Array.from($("newsList").querySelectorAll("[data-news-id]")).map(x=>x.dataset.newsId));
+   for(const item of items){
+    if(existing.has(item.id))continue;
+    const row=document.createElement("article");row.className="news-item";row.dataset.newsId=item.id;
+    const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title;
+    const meta=document.createElement("div");meta.className="news-meta";
+    if(item.breaking){const tag=document.createElement("span");tag.className="breaking";tag.textContent="BREAKING";meta.append(tag);}
+    meta.append(document.createTextNode(item.source+" · "+ageLabel(item.age_minutes)));
+    row.append(link,meta);$("newsList").prepend(row);
+   }
+   while($("newsList").children.length>30)$("newsList").lastElementChild.remove();
+   if(items.length)$("newsStatus").textContent="LIVE · "+items.length+" NEW";
+  }catch(_){$("newsStatus").textContent="FEED PARSE ERROR";}
+ };
+}
+let marketAbort=null;
+async function startMarketTape(){
+ if(!address||!$("operator").value.trim()){$("marketStatus").textContent="AUTH REQUIRED";return;}
+ if(marketAbort)marketAbort.abort();
+ marketAbort=new AbortController();
+ $("marketStatus").textContent="CONNECTING";
+ try{
+  const response=await fetch("/api/market/stream",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({wallet_address:address,amount_usdc:$("amount").value.trim(),token_out:$("tokenOut").value.trim()}),signal:marketAbort.signal});
+  if(!response.ok)throw new Error((await response.text()).slice(0,220));
+  $("marketStatus").textContent="LIVE";
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   const chunks=buffer.split("\n\n");buffer=chunks.pop()||"";
+   for(const chunk of chunks){
+    const line=chunk.split("\n").find(x=>x.startsWith("data: "));
+    if(!line)continue;
+    const packet=JSON.parse(line.slice(6));
+    if(packet.type==="error"){$("marketStatus").textContent="FEED ERROR";continue;}
+    const cg=packet.coingecko||{},eth=cg.token_out||{},usd=cg.usdc||{};
+    $("ethPrice").textContent=money(eth.price_usd);
+    const change=Number(eth.change_24h_percent);
+    $("ethChange").textContent=Number.isFinite(change)?(change>=0?"+":"")+change.toFixed(2)+"% · 24H":"24H change unavailable";
+    $("ethChange").style.color=change>=0?"var(--green)":"var(--red)";
+    $("usdcPrice").textContent=money(usd.price_usd);
+    const routes=packet.uniswap?.routing||packet.uniswap?.route||"QUOTE UPDATED";
+    $("routeState").textContent=String(routes).replaceAll("_"," ");
+    $("routeTime").textContent="Fresh Uniswap quote";
+    $("marketUpdated").textContent="Updated "+new Date(packet.timestamp).toLocaleTimeString()+" · CoinGecko + Uniswap";
+    $("marketStatus").textContent="LIVE";
+   }
+  }
+ }catch(error){if(error.name!=="AbortError"){$("marketStatus").textContent="OFFLINE";$("marketUpdated").textContent=error.message;}}
+}
+
 async function refreshServerStatus(){
  try{
   const response=await fetch("/api/live/status",{cache:"no-store"});
@@ -97,7 +204,7 @@ $("connect").onclick=async()=>{try{
  const chainId=await wallet.getChainId();
  if(chainId!==1)throw new Error("Switch MetaMask to Ethereum Mainnet (chain ID 1).");
  $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
- $("quote").disabled=false;
+ $("quote").disabled=false;\n startMarketTape();
  show("Wallet connected. No transaction has been sent.");
 }catch(e){show(e.message)}};
 $("quote").onclick=async()=>{try{
