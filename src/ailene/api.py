@@ -1,4 +1,5 @@
 import os
+import asyncio
 from importlib.resources import files as resource_files
 from decimal import Decimal
 from pathlib import Path
@@ -29,6 +30,28 @@ from .live import (
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
 broker = PaperBroker()
+
+# Process-local standby control plane. These slots do not place trades.
+agent_pool: dict[str, Any] = {
+    "running": False, "requested_agents": 1, "active_agents": 0,
+    "mode": "stopped", "engine_ready": False,
+    "message": "Execution adapter is not connected; agent slots cannot trade.",
+}
+agent_pool_lock = asyncio.Lock()
+agent_stop_event: asyncio.Event | None = None
+agent_tasks: list[asyncio.Task] = []
+
+
+async def _standby_agent(agent_id: int, stop_event: asyncio.Event) -> None:
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=15.0)
+        except asyncio.TimeoutError:
+            pass
+
+
+class AgentPoolRequest(BaseModel):
+    agents: int = Field(ge=1, le=500)
 limits = RiskLimits(
     max_position_usd=Decimal("5000000"),
     max_daily_loss_usd=Decimal("900000"),
@@ -88,6 +111,67 @@ def live_dashboard_redirect():
 def live_console():
     return FileResponse(str(resource_files("ailene").joinpath("static", "live-test.html")),
                         media_type="text/html")
+
+
+@app.get("/api/agents/status")
+def agents_status() -> dict[str, Any]:
+    return dict(agent_pool)
+
+
+@app.put("/api/agents/count")
+async def set_agent_count(request: AgentPoolRequest, authorization: str | None = Header(default=None)):
+    _operator(authorization)
+    async with agent_pool_lock:
+        agent_pool["requested_agents"] = request.agents
+        if agent_pool["running"]:
+            await _stop_agent_tasks()
+            await _start_agent_tasks(request.agents)
+    return dict(agent_pool)
+
+
+async def _stop_agent_tasks() -> None:
+    global agent_stop_event, agent_tasks
+    if agent_stop_event is not None:
+        agent_stop_event.set()
+    for task in agent_tasks:
+        task.cancel()
+    if agent_tasks:
+        await asyncio.gather(*agent_tasks, return_exceptions=True)
+    agent_tasks = []
+    agent_stop_event = None
+    agent_pool["active_agents"] = 0
+
+
+async def _start_agent_tasks(count: int) -> None:
+    global agent_stop_event, agent_tasks
+    agent_stop_event = asyncio.Event()
+    agent_tasks = [asyncio.create_task(_standby_agent(i + 1, agent_stop_event)) for i in range(count)]
+    agent_pool["active_agents"] = count
+
+
+@app.post("/api/agents/start")
+async def start_agents(authorization: str | None = Header(default=None)):
+    _operator(authorization)
+    async with agent_pool_lock:
+        if not agent_pool["running"]:
+            await _start_agent_tasks(int(agent_pool["requested_agents"]))
+        agent_pool.update({
+            "running": True, "mode": "standby", "engine_ready": False,
+            "message": "Agent slots are running in standby. No market scanner or execution adapter is connected; no trades will be placed.",
+        })
+    return dict(agent_pool)
+
+
+@app.post("/api/agents/stop")
+async def stop_agents(authorization: str | None = Header(default=None)):
+    _operator(authorization)
+    async with agent_pool_lock:
+        await _stop_agent_tasks()
+        agent_pool.update({
+            "running": False, "mode": "stopped", "engine_ready": False,
+            "message": "Agent pool stopped.",
+        })
+    return dict(agent_pool)
 
 
 @app.get("/api/live/status")
