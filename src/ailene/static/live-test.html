@@ -182,7 +182,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <p id="agentState" class="small">Stopped · execution adapter not connected</p>
 <p class="small warning">Standby control only: the market scanner and execution adapter are not connected. Starting agent slots does not place trades.</p>
 </section>
-<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">MANUAL TRADE</button><p id="manualTradeHelp" class="small">Starts a fresh quote, prepares the exact transaction, then asks for your confirmation and wallet approval. It never bypasses the profit and execution checks.</p>
+<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">MANUAL TRADE</button><p id="manualTradeHelp" class="small">Base wallet plumbing is deployed, but live swaps are locked until the M-311 1,000-lane cross-DEX verifier confirms at least $25 projected net profit after fees and slippage.</p>
 <p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
 </div></details>
 </main>
@@ -341,9 +341,9 @@ async function refreshServerStatus(){
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
   window.__ailenePolicyId=status.sponsorship_policy_id||null;
-  if(!status.configured){
+  if(!status.configured||!status.execution_gate_ready){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
-    instruction:"Operator configuration is incomplete. Check private Render service settings. Secret values and internal configuration are never displayed in this dashboard."});
+    instruction:"Base live execution is blocked until the M-311 1,000-lane verifier is connected and clears the $25 net-profit floor. Runtime configuration gaps: "+(status.missing_configuration||[]).join(", ")+". No transaction can be submitted."});
   }else{
    show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",
     instruction:"Connect the authorized wallet and request a fresh live quote. No trade has been sent."});
