@@ -59,7 +59,7 @@ def test_eigenspace_never_rescues_a_route_below_25_dollars():
 
 
 def test_profitable_route_scan_requires_exactly_1000_lanes():
-    with pytest.raises(ValueError, match="exactly 1000"):
+    with pytest.raises(ValueError, match="cannot be lower than"):
         scan_profitable_routes(make_lanes()[:999], ((1.0, 0.0),))
 
 
