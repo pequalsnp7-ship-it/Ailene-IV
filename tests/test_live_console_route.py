@@ -145,6 +145,7 @@ def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configu
     import ailene.api as api
 
     monkeypatch.setenv("UNISWAP_API_KEY", "quote-only-test-key")
+    monkeypatch.delenv("AERODROME_QUOTE_API_URL", raising=False)
     for key in ("LIVE_TRADING_ENABLED", "LIVE_OPERATOR_TOKEN", "PIMLICO_API_KEY",
                 "PIMLICO_BASE_RPC_URL", "PIMLICO_BASE_SPONSORSHIP_POLICY_ID"):
         monkeypatch.delenv(key, raising=False)
@@ -186,6 +187,7 @@ def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configu
     payload = response.json()
     assert payload["quote_only"] is True
     assert payload["transaction_submitted"] is False
+    assert payload["quote_timestamp"]
     assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap Trading API", "Aerodrome Swap API"]
     assert payload["quotes"][0]["available"] is True
     assert payload["quotes"][1]["available"] is True
