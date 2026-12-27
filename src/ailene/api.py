@@ -185,7 +185,7 @@ def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    return {"status": "ok", "mode": "paper", "live_trading_enabled": live_is_configured()}
+    return {"status": "ok", "mode": "paper", "live_trading_enabled": live_is_configured(8453), "live_chain": "Base"}
 
 
 @app.get("/", include_in_schema=False)
