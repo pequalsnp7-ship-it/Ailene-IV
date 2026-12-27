@@ -4,13 +4,6 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-
-class TraderProfile(str, Enum):
-    NORMAL = "NORMAL"
-    ASHLYNN_NSIS = "ASHLYNN_NSIS"
-
-
 class MarketQuote(BaseModel):
     model_config = ConfigDict(frozen=True)
     venue: str = Field(min_length=1, max_length=80)
@@ -57,12 +50,3 @@ class Opportunity(BaseModel):
 class RiskDecision(BaseModel):
     approved: bool
     reasons: list[str] = Field(default_factory=list)
-
-
-class PaperTrade(BaseModel):
-    trade_id: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    profile: TraderProfile
-    opportunity: Opportunity
-    status: str = "SIMULATED"
-    live_transaction_hash: str | None = None
