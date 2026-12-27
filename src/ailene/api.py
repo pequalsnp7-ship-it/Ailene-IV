@@ -198,16 +198,9 @@ def live_status() -> dict[str, Any]:
         missing.append("PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)")
     return {
         "configured": not missing,
-        "missing_configuration": missing,
-        "chain_id": 1,
-        "hard_risk_limits_usd": {"max_trade_and_exposure": "5000000", "max_loan_balance": "900000", "max_cumulative_loss": "900000"},
+        "state": "ready" if not missing else "configuration_required",
         "chain": "Ethereum Mainnet",
-        "input_token": USDC_MAINNET,
-        "default_output_token": os.getenv("LIVE_TEST_TOKEN_OUT", WETH_MAINNET),
         "operator_token_required": True,
-        "wallet_signing": "MetaMask only; no server-side keys",
-        "gas_sponsorship": "Pimlico ERC-7677 sponsorship policy" if not missing else "Not ready",
-        "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID"),
     }
 
 
@@ -358,12 +351,12 @@ async def market_stream(
                     "coingecko": reference,
                     "sources": ["Uniswap Trading API", "CoinGecko API"],
                 }
-                yield "data: " + json.dumps(packet, default=str) + "\\n\\n"
+                yield "data: " + json.dumps(packet, default=str) + chr(10) + chr(10)
             except Exception as exc:
                 yield "data: " + json.dumps({
                     "type": "error", "timestamp": datetime.now(timezone.utc).isoformat(),
                     "message": str(exc)[:300],
-                }) + "\\n\\n"
+                }) + chr(10) + chr(10)
             await asyncio.sleep(8)
 
     return StreamingResponse(
@@ -451,7 +444,7 @@ async def news_stream(request: Request):
             yield "data: " + json.dumps({
                 "type": "news", "timestamp": datetime.now(timezone.utc).isoformat(),
                 "items": fresh, "sources": [name for name, _ in NEWS_FEEDS],
-            }) + "\\n\\n"
+            }) + chr(10) + chr(10)
             first = False
             await asyncio.sleep(30)
 
