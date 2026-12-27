@@ -28,7 +28,7 @@ def test_ethereum_rpc_candidates_use_correct_chain_hosts(monkeypatch):
     monkeypatch.setenv("INFURA_API_KEY", "infura")
     candidates = dict(rpc_candidates("ethereum"))
     assert candidates["alchemy_keyed"] == "https://eth-mainnet.g.alchemy.com/v2/key"
-    assert candidates["infura_keyed"] == "https://ethereum-mainnet.infura.io/v3/infura"
+    assert candidates["infura_keyed"] == "https://mainnet.infura.io/v3/infura"
     assert candidates["publicnode"] == "https://ethereum-rpc.publicnode.com"
 
 
