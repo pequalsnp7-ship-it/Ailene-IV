@@ -4,7 +4,8 @@
 |---|---|
 | Base public market discovery | Implemented; DexScreener searches WETH, cbBTC, AERO, USDC, FAI and OVPP; UI filters dynamically discovered DEX venues and can load a pool pair into quote selection after reading ERC-20 decimals from Base RPC |
 | Base/Ethereum read RPC | Implemented; health probing and read failover |
-| Read-only executable quote comparison | Implemented for Sushi, Uniswap V3/V4, PancakeSwap Smart Router and optional Aerodrome Swap API; quote UI supports presets, custom Base tokens and discovered-pool pair loading; no transaction is submitted by quote comparison |\n| Uniswap live quote/approval/swap build | Implemented; protected server proxy |
+| Read-only executable quote comparison | Implemented for Sushi, Uniswap V3/V4, PancakeSwap Smart Router and optional Aerodrome Swap API; quote UI supports presets, custom Base tokens and discovered-pool pair loading; no transaction is submitted by quote comparison |
+| Uniswap live quote/approval/swap build | Implemented; protected server proxy |
 | Pimlico Base paymaster proxy | Implemented; requires Base API key/RPC and Base sponsorship policy |
 | Browser wallet execution | Implemented for Base atomic wallet calls when the connected provider supports ERC-7677 paymasterService; explicit wallet approval required |
 | Receipt polling/archive | Implemented in browser; durable server-side receipt ledger not implemented |
