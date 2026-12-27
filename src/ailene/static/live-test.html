@@ -331,6 +331,7 @@ function toUsdcBaseUnits(value){
  const parts=raw.split(".");
  return (BigInt(parts[0])*1000000n+BigInt((parts[1]||"").padEnd(6,"0"))).toString();
 }
+async function refreshServerStatus(){
  try{
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
