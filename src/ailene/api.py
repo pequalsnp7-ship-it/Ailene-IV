@@ -83,8 +83,19 @@ def live_console():
 
 @app.get("/api/live/status")
 def live_status() -> dict[str, Any]:
+    """Expose readiness and missing variable NAMES only; never return secret values."""
+    missing: list[str] = []
+    if os.getenv("LIVE_TRADING_ENABLED", "").lower() != "true":
+        missing.append("LIVE_TRADING_ENABLED=true")
+    token = os.getenv("LIVE_OPERATOR_TOKEN", "")
+    if len(token) < 32 or token == "replace-with-a-long-random-secret":
+        missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
+    for key in ("UNISWAP_API_KEY", "PIMLICO_API_KEY"):
+        if not os.getenv(key):
+            missing.append(key)
     return {
-        "configured": live_is_configured(),
+        "configured": not missing,
+        "missing_configuration": missing,
         "chain_id": 1,
         "chain": "Ethereum Mainnet",
         "input_token": USDC_MAINNET,
