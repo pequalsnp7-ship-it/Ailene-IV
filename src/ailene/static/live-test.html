@@ -13,7 +13,7 @@ h2{font-size:1rem;letter-spacing:.04em;text-transform:uppercase;margin:0 0 15px;
 label{display:block;margin:14px 0 6px;color:#a9bacd;font-size:.84rem}
 input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #34465b;background:#080e16;color:#fff}
 button{margin:14px 8px 0 0;padding:12px 16px;border:1px solid #2a5065;border-radius:8px;background:linear-gradient(135deg,#a1f0ff,#53b9dc);color:#04111a;font-weight:800;cursor:pointer}
-button:disabled{opacity:.45;cursor:not-allowed}
+button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}#manualTrade{min-height:56px;min-width:220px;font-size:1rem;background:linear-gradient(135deg,#b6ffd8,#55d79b);border:2px solid #73f0b0}#manualTrade:focus-visible{outline-color:#b6ffd8}
 input[type=range]{padding:0;accent-color:var(--cyan)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;border-radius:8px;color:#b8cadc}
 .small{color:var(--muted);font-size:.88rem}.warning{color:var(--amber)}.ok{color:var(--green)}
@@ -75,7 +75,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
 <p id="agentState" class="small">Stopped · execution adapter not connected</p>
 <p class="small warning">Standby control only: the market scanner and execution adapter are not connected. Starting agent slots does not place trades.</p>
 </section>
-<button id="connect">Connect MetaMask</button><button id="quote" disabled>Get live quote</button><button id="submit" disabled>Review and broadcast</button>
+<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">MANUAL TRADE</button><p id="manualTradeHelp" class="small">Starts a fresh quote, prepares the exact transaction, then asks for your confirmation and wallet approval. It never bypasses the profit and execution checks.</p>
 <p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
 </div></details>
 </main>
@@ -206,7 +206,8 @@ $("connect").onclick=async()=>{try{
  const chainId=await wallet.getChainId();
  if(chainId!==1)throw new Error("Switch MetaMask to Ethereum Mainnet (chain ID 1).");
  $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
- $("quote").disabled=false;\n startMarketTape();
+ $("quote").disabled=false;
+ startMarketTape();
  show("Wallet connected. No transaction has been sent.");
 }catch(e){show(e.message)}};
 $("quote").onclick=async()=>{try{
@@ -291,6 +292,17 @@ $("submit").onclick=async()=>{try{
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
    batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
 }finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+$("manualTrade").onclick=async()=>{
+ const button=$("manualTrade");
+ button.disabled=true;
+ try{
+  if(!address)throw new Error("Connect MetaMask first.");
+  await $("quote").onclick();
+  if(!window.__ailenePreparedCalls?.length){show("Manual trade stopped: no valid fresh transaction was prepared. No transaction was sent.");return;}
+  await $("submit").onclick();
+ }catch(e){show({state:"MANUAL TRADE NOT SUBMITTED",error:e.message});}
+ finally{button.disabled=false;}
+};
 const agentCount=$("agentCount"), agentCountValue=$("agentCountValue"), agentState=$("agentState");
 agentCount.oninput=()=>{agentCountValue.textContent=agentCount.value;};
 async function agentApi(path,method="POST",body){return api(path,body||{}).catch(async e=>{throw e;});}
