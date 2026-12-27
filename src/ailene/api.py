@@ -110,6 +110,17 @@ class M311RankRequest(BaseModel):
     eigenspace_basis: list[list[float]]
 
 
+class ProfitableRouteLaneInput(BaseModel):
+    lane_id: int = Field(ge=0)
+    request: OpportunityRequest
+    eigenvector: list[float]
+
+
+class ProfitableRouteScanRequest(BaseModel):
+    lanes: list[ProfitableRouteLaneInput]
+    eigenspace_basis: list[list[float]]
+
+
 class LiveSwapRequest(BaseModel):
     wallet_address: str
     amount_usdc: str = "5"
@@ -390,7 +401,7 @@ async def market_stream(
                     "protocols": ["V2", "V3", "V4"],
                 }
                 uniswap_quote, reference = await asyncio.gather(
-                    uniswap_post("quote", payload),
+                    _uniswap_post_pooled("quote", payload),
                     _coingecko_reference_prices(token_out),
                 )
                 packet = {
