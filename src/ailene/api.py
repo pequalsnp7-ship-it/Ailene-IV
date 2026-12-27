@@ -30,8 +30,8 @@ from .live import (
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
 broker = PaperBroker()
 limits = RiskLimits(
-    max_position_usd=Decimal(os.getenv("MAX_POSITION_USD", "250")),
-    max_daily_loss_usd=Decimal(os.getenv("MAX_DAILY_LOSS_USD", "50")),
+    max_position_usd=Decimal("5000000"),
+    max_daily_loss_usd=Decimal("900000"),
     max_slippage_bps=Decimal(os.getenv("MAX_SLIPPAGE_BPS", "50")),
     min_net_edge_bps=Decimal(os.getenv("MIN_NET_EDGE_BPS", "30")),
 )
@@ -67,6 +67,8 @@ def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if token_out.lower() == USDC_MAINNET.lower():
         raise HTTPException(status_code=422, detail="Input and output tokens must differ.")
+    if Decimal(amount) / Decimal(1_000_000) > Decimal("5000000"):
+        raise HTTPException(status_code=422, detail="Trade exceeds hard $5,000,000 notional ceiling.")
     return wallet, token_out, amount
 
 
@@ -110,6 +112,7 @@ def live_status() -> dict[str, Any]:
         "configured": not missing,
         "missing_configuration": missing,
         "chain_id": 1,
+        "hard_risk_limits_usd": {"max_trade_and_exposure": "5000000", "max_loan_balance": "900000", "max_cumulative_loss": "900000"},
         "chain": "Ethereum Mainnet",
         "input_token": USDC_MAINNET,
         "default_output_token": os.getenv("LIVE_TEST_TOKEN_OUT", WETH_MAINNET),
