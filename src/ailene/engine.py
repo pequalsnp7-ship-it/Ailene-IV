@@ -26,15 +26,18 @@ def analyze_opportunity(request: OpportunityRequest, *, max_quote_age_seconds: i
 
     gross_bps = ((sell.sell_price - buy.buy_price) / buy.buy_price) * BPS
     venue_fees_bps = buy.fee_bps + sell.fee_bps
-    # Use the supplied live gas-cost estimate on every chain; never assume sponsorship is free.
+    # Use the supplied live gas + sponsorship estimate on every chain.
+    # There is deliberately no fixed Base allowance and no zero-cost default.
     gas_usd = request.estimated_gas_usd
     gas_bps = gas_usd / request.notional_usd * BPS
     total_cost_bps = venue_fees_bps + request.estimated_slippage_bps + gas_bps
     net_bps = gross_bps - total_cost_bps
-    net_profit = request.notional_usd * net_bps / BPS
 
     now = datetime.now(timezone.utc)
-    age = max((now - min(buy.observed_at, sell.observed_at)).total_seconds(), 0)
+    oldest_observation = min(
+        buy.observed_at, sell.observed_at, request.gas_estimate_observed_at
+    )
+    age = max((now - oldest_observation).total_seconds(), 0)
     return Opportunity(
         buy_venue=buy.venue,
         sell_venue=sell.venue,
@@ -45,8 +48,10 @@ def analyze_opportunity(request: OpportunityRequest, *, max_quote_age_seconds: i
         gross_spread_bps=gross_bps,
         total_cost_bps=total_cost_bps,
         net_edge_bps=net_bps,
-        estimated_net_profit_usd=net_profit,
+        estimated_net_profit_usd=request.notional_usd * net_bps / BPS,
         gas_diagnostic_usd=gas_usd,
+        gas_estimate_source=request.gas_estimate_source,
+        gas_estimate_observed_at=request.gas_estimate_observed_at,
         observed_at=min(buy.observed_at, sell.observed_at),
         is_stale=age > max_quote_age_seconds,
     )
