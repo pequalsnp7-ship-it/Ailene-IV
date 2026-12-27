@@ -816,7 +816,7 @@ async function employeeEngineLoop(){
  employeeEngineRunning=false;
  window.__aileneAutoSubmit=false;
  $("engineStart").disabled=false;$("engineStop").disabled=true;
- if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING")employeeEngineUi("STOPPED","Stopped. Any batch already accepted by the wallet remains under receipt monitoring.");
+ if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING"||$("engineState").textContent==="STOPPING")employeeEngineUi("STOPPED","Stopped. Any batch already accepted by the wallet remains under receipt monitoring.");
 }
 async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
