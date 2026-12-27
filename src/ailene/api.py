@@ -62,6 +62,11 @@ async def _uniswap_post_pooled(endpoint: str, payload: dict[str, Any]) -> dict[s
     return response.json()
 
 
+async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Injectable adapter for live Uniswap Trading API requests."""
+    return await _uniswap_post_pooled(endpoint, payload)
+
+
 @app.on_event("shutdown")
 async def close_provider_client() -> None:
     global _provider_http
@@ -255,6 +260,7 @@ def live_status() -> dict[str, Any]:
         missing.append("PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)")
     return {
         "configured": not missing,
+        "missing_configuration": missing,
         "state": "ready" if not missing else "configuration_required",
         "chain": "Ethereum Mainnet",
         "operator_token_required": True,
@@ -357,7 +363,7 @@ async def live_quote(
     try:
         # Uniswap is the executable venue quote; CoinGecko is the independent USD market reference.
         result, market_reference = await asyncio.gather(
-            _uniswap_post_pooled("quote", payload),
+            uniswap_post("quote", payload),
             _coingecko_reference_prices(token_out),
         )
         expiry, signature = make_paymaster_proxy_token()
