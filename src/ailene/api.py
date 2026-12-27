@@ -110,6 +110,7 @@ def live_status() -> dict[str, Any]:
         "operator_token_required": True,
         "wallet_signing": "MetaMask only; no server-side keys",
         "gas_sponsorship": "Pimlico ERC-7677 sponsorship policy" if not missing else "Not ready",
+        "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID"),
     }
 
 
