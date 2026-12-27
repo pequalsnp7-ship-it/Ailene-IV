@@ -1,9 +1,20 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Sequence
 
+from .m311_population import LaneDecision, M311Lane, rank_m311_population
 from .models import Opportunity, OpportunityRequest
 
 BPS = Decimal("10000")
+
+
+def rank_m311_decisions(
+    clauses: Sequence[Sequence[int]],
+    lanes: Sequence[M311Lane],
+    eigenspace_basis: Sequence[Sequence[float]],
+) -> tuple[LaneDecision, ...]:
+    """Core decision-engine entry point for 1,000-lane M-311 ranking."""
+    return rank_m311_population(clauses, lanes, eigenspace_basis)
 
 
 def analyze_opportunity(request: OpportunityRequest, *, max_quote_age_seconds: int = 15) -> Opportunity:
