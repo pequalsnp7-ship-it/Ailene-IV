@@ -9,6 +9,8 @@ AILENE IV combines Base market discovery, M-311 route ranking, Uniswap live quot
 - Public Base DEX pool discovery and historical candles.
 - Multi-provider Base/Ethereum read-only RPC health and failover.
 - Live Uniswap Trading API quote, approval-check, and swap-calldata construction.
+- Atomic Base cross-DEX USDC → WETH → USDC execution preparation: Uniswap first leg, Sushi return leg, WETH approval, and both swaps in one `wallet_sendCalls` batch.
+- The second leg is simulated by Sushi; route eligibility uses conservative minimum output, live Uniswap/Sushi gas estimates, a fresh Base gas-price read, CoinGecko WETH/USD, and the configured Pimlico sponsorship markup.
 - Chain-scoped Pimlico RPC/paymaster proxy for ERC-7677 sponsored wallet calls.
 - Browser wallet connection on Base, atomic `wallet_sendCalls`, wallet receipt polling, and receipt archive.
 - M-311 1,000-lane route ranking with eigenspace participation and a hard $25 projected net-profit floor.
@@ -37,9 +39,9 @@ No fixed Base gas allowance is used. Route economics subtract the supplied live 
 ## What is not yet implemented
 
 - The 1,000-lane endpoint ranks caller-supplied quote pairs. It does not construct all live route lanes, authorize a trade, or submit a transaction.
-- The live browser path is a single-venue Uniswap swap, not a two-leg cross-DEX arbitrage cycle.
-- No unattended server-side signer or autonomous wallet agent is deployed.
-- The current implementation does not prove or guarantee profitability. Quotes can move, revert, or be affected by MEV and network conditions.
+- The live browser path now prepares a two-leg Uniswap→Sushi USDC/WETH round trip in one atomic Base smart-wallet batch. The supported production pair is currently canonical Base WETH and USDC only; broader tokens and venues are not enabled by this path.
+- The wallet still supplies signing authority and the operator approves the batch. No private key is stored server-side and no unattended server-side signer is deployed.
+- The current implementation does not prove or guarantee profitability. Quotes can move, revert, or be affected by MEV and network conditions. The $25 gate is applied to conservative quoted output after estimated network gas and Pimlico sponsorship markup; final realized gas, including Base L1 data fees, must be reconciled from the confirmed receipt and Pimlico billing record.
 - A production-ready two-leg executor still needs live exact-input/exact-output route construction, same-block simulation, atomic execution semantics, realized gas/sponsorship accounting, durable idempotent execution records, and receipt reconciliation.
 
 ## Run locally
