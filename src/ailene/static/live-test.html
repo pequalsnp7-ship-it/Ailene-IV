@@ -255,7 +255,8 @@ async function loadPublicDexHistory(network,address,name){
 }
 $("dexRefresh").addEventListener("click",loadPublicDexPools);
 $("dexNetwork").addEventListener("change",loadPublicDexPools);
-$("dexPoolSearch").addEventListener("input",renderPublicDexPools);\n$("dexVenueFilter").addEventListener("change",renderPublicDexPools);
+$("dexPoolSearch").addEventListener("input",renderPublicDexPools);
+$("dexVenueFilter").addEventListener("change",renderPublicDexPools);
 loadPublicDexPools();
 
 
