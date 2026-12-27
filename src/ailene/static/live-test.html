@@ -254,7 +254,8 @@ async function loadPublicDexHistory(network,address,name){
  }catch(error){rows.innerHTML='<tr><td colspan="6"></td></tr>';rows.querySelector("td").textContent=error.message;}
 }
 $("dexRefresh").addEventListener("click",loadPublicDexPools);
-$("dexNetwork").addEventListener("change",loadPublicDexPools);\n$("dexPoolSearch").addEventListener("input",renderPublicDexPools);\n$("dexVenueFilter").addEventListener("change",renderPublicDexPools);
+$("dexNetwork").addEventListener("change",loadPublicDexPools);
+$("dexPoolSearch").addEventListener("input",renderPublicDexPools);\n$("dexVenueFilter").addEventListener("change",renderPublicDexPools);
 loadPublicDexPools();
 
 
