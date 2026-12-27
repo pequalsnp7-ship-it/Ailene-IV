@@ -1,13 +1,17 @@
 import os
 import asyncio
+import json
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 from importlib.resources import files as resource_files
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import Body, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .engine import analyze_opportunity
@@ -231,7 +235,6 @@ async def live_check_approval(
     return result
 
 
-@app.post("/api/live/quote")
 async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
     """Fetch independent USD spot references for USDC and the output token."""
     addresses = f"{USDC_MAINNET},{token_out}"
@@ -282,6 +285,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
     }
 
 
+@app.post("/api/live/quote")
 async def live_quote(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
@@ -315,6 +319,149 @@ async def live_quote(
     }
     result["paymaster_proxy"] = {"expiry": expiry, "signature": signature}
     return result
+
+
+@app.post("/api/market/stream")
+async def market_stream(
+    request: LiveSwapRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
+    _operator(authorization)
+    wallet, token_out, amount = _validate_live_request(request)
+
+    async def events():
+        while True:
+            if await request_is_disconnected():
+                break
+            try:
+                payload = {
+                    "type": "EXACT_INPUT",
+                    "amount": amount,
+                    "tokenInChainId": 1,
+                    "tokenOutChainId": 1,
+                    "tokenIn": USDC_MAINNET,
+                    "tokenOut": token_out,
+                    "swapper": wallet,
+                    "slippageTolerance": 0.5,
+                    "protocols": ["V2", "V3", "V4"],
+                }
+                uniswap_quote, reference = await asyncio.gather(
+                    uniswap_post("quote", payload),
+                    _coingecko_reference_prices(token_out),
+                )
+                packet = {
+                    "type": "market",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "uniswap": uniswap_quote,
+                    "coingecko": reference,
+                    "sources": ["Uniswap Trading API", "CoinGecko API"],
+                }
+                yield "data: " + json.dumps(packet, default=str) + "\\n\\n"
+            except Exception as exc:
+                yield "data: " + json.dumps({
+                    "type": "error", "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "message": str(exc)[:300],
+                }) + "\\n\\n"
+            await asyncio.sleep(8)
+
+    async def request_is_disconnected() -> bool:
+        return await request.is_disconnected()
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
+NEWS_FEEDS = (
+    ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
+    ("Cointelegraph", "https://cointelegraph.com/rss"),
+    ("The Block", "https://www.theblock.co/rss.xml"),
+    ("Decrypt", "https://decrypt.co/feed"),
+)
+BREAKING_TERMS = (
+    "hack", "exploit", "breach", "attack", "emergency", "halt", "suspends",
+    "sec approves", "etf approved", "lawsuit", "liquidation", "depeg",
+    "bankruptcy", "outage", "critical vulnerability", "stolen", "resigns",
+)
+
+
+async def _fetch_crypto_news() -> list[dict[str, Any]]:
+    headlines: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+        results = await asyncio.gather(
+            *[client.get(url, headers={"User-Agent": "AILENE-IV-News/1.0"}) for _, url in NEWS_FEEDS],
+            return_exceptions=True,
+        )
+    now = datetime.now(timezone.utc)
+    for (source, feed_url), response in zip(NEWS_FEEDS, results):
+        if isinstance(response, Exception) or response.status_code >= 400:
+            continue
+        try:
+            root = ET.fromstring(response.content)
+        except ET.ParseError:
+            continue
+        for item in root.iter():
+            if item.tag.rsplit("}", 1)[-1] not in {"item", "entry"}:
+                continue
+            fields = {}
+            for child in item:
+                key = child.tag.rsplit("}", 1)[-1]
+                fields[key] = (child.text or "").strip()
+            title = fields.get("title", "")
+            link = fields.get("link", "")
+            if not link:
+                link_node = next((x for x in item if x.tag.rsplit("}", 1)[-1] == "link"), None)
+                link = (link_node.attrib.get("href", "") if link_node is not None else "")
+            published = fields.get("pubDate") or fields.get("published") or fields.get("updated") or ""
+            try:
+                published_at = parsedate_to_datetime(published) if published else now
+                if published_at.tzinfo is None:
+                    published_at = published_at.replace(tzinfo=timezone.utc)
+                published_at = published_at.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                published_at = now
+            if not title or not link:
+                continue
+            age_minutes = max((now - published_at).total_seconds() / 60, 0)
+            breaking = age_minutes <= 90 and any(term in title.lower() for term in BREAKING_TERMS)
+            headlines.append({
+                "id": f"{source}:{link}",
+                "source": source,
+                "title": title[:300],
+                "url": link,
+                "published_at": published_at.isoformat(),
+                "age_minutes": round(age_minutes, 1),
+                "breaking": breaking,
+            })
+    headlines.sort(key=lambda item: item["published_at"], reverse=True)
+    return headlines[:60]
+
+
+@app.get("/api/news/stream")
+async def news_stream(request: Request):
+    """Stream crypto headlines; recent high-impact headlines are marked BREAKING."""
+    async def events():
+        seen: set[str] = set()
+        first = True
+        while not await request.is_disconnected():
+            headlines = await _fetch_crypto_news()
+            fresh = [item for item in headlines if first or item["id"] not in seen]
+            seen.update(item["id"] for item in headlines)
+            yield "data: " + json.dumps({
+                "type": "news", "timestamp": datetime.now(timezone.utc).isoformat(),
+                "items": fresh, "sources": [name for name, _ in NEWS_FEEDS],
+            }) + "\\n\\n"
+            first = False
+            await asyncio.sleep(30)
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/live/swap")
