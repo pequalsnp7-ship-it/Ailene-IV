@@ -166,12 +166,12 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
-<p class="small">A compatible Base smart wallet signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
+<p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes, simulates the Sushi return leg, estimates network gas and Pimlico sponsorship cost, and enforces the $25 minimum net-profit floor. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and the connected smart wallet's authorization. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<button id="connect" type="button">Connect Base smart wallet</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Execution console: this is a single-venue swap path. Cross-DEX arbitrage scanning and atomic two-leg execution are not yet connected.</p>
+<button id="connect" type="button">Connect Base smart wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Only a fresh Uniswap→Sushi USDC/WETH round trip with conservative estimated net profit of at least $25 is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
 <p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
@@ -324,7 +324,7 @@ async function startMarketTape(){
  }catch(error){if(error.name!=="AbortError"){$("marketStatus").textContent="OFFLINE";$("marketUpdated").textContent=error.message;}}
 }
 
-async function refreshServerStatus(){
+function qAmount(value){try{return BigInt(String(value||"0"));}catch(_){return 0n;}}\nfunction toUsdcBaseUnits(value){const n=Number(value);if(!Number.isFinite(n)||n<=0||!/^\\d+(?:\\.\\d{1,6})?$/.test(String(value)))throw new Error("USDC amount must be positive with at most six decimals.");return (BigInt(String(value).split(".")[0])*1000000n+BigInt((String(value).split(".")[1]||"").padEnd(6,"0"))).toString();}\nasync function refreshServerStatus(){
  try{
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
@@ -476,7 +476,7 @@ $("quote").onclick=async()=>{try{
 $("submit").onclick=async()=>{try{
  if(broadcastRequested)throw new Error("This call batch was already accepted by the connected wallet. Do not submit it again; check the batch status or transaction receipt.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
- const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Base, requesting Pimlico gas sponsorship? the connected wallet will show the final request for your approval.");
+ const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<25)throw new Error("The prepared route no longer meets the $25 net-profit gate.");\n  const approved=confirm("Broadcast this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Estimated net profit after live gas and sponsorship: "+money(Number(route.estimated_net_profit_usd))+". The connected wallet will request your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
  const sent=await provider.request({method:"wallet_sendCalls",params:[{
