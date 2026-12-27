@@ -15,7 +15,7 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 </head>
 <body><main>
 <h1>AILENE IV — Ethereum live test</h1>
-<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico sponsorship is used only when the connected wallet explicitly reports EIP-7677 paymasterService support. No seed phrase or private key is requested.</p>
+<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
@@ -35,9 +35,10 @@ async function refreshServerStatus(){
   const response=await fetch("/api/live/status",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
+  window.__ailenePolicyId=status.sponsorship_policy_id||null;
   if(!status.configured){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",missingConfiguration:status.missing_configuration,
-    instruction:"Add these exact environment variables to the ailene-iv-live-console Render service, redeploy, then paste the LIVE_OPERATOR_TOKEN value into this page. Secret values are never displayed here."});
+    instruction:"Add the missing environment variables to the ailene-iv-live-console Render service, including a Pimlico sponsorship policy ID created in the Pimlico dashboard. Redeploy, then paste the LIVE_OPERATOR_TOKEN into this page. Secret values are never displayed here."});
   }else{
    show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",chain:status.chain,
     instruction:"Connect MetaMask, paste the matching operator token, and request a fresh quote. No trade has been sent."});
@@ -130,7 +131,7 @@ $("quote").onclick=async()=>{try{
    quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
    minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
    approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
-   gasSponsor:"Pimlico via EIP-7677 paymasterService",
+   gasSponsor:"Pimlico verifying paymaster — sponsored under configured policy; Pimlico bills the account owner, not this wallet",
    quote:quoteData.quote,
    instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
  });
@@ -145,7 +146,7 @@ $("submit").onclick=async()=>{try{
  const sent=await provider.request({method:"wallet_sendCalls",params:[{
    version:"2.0.0",from:address,chainId:"0x1",atomicRequired:true,
    calls:window.__ailenePreparedCalls,
-   capabilities:{paymasterService:{url:paymasterUrl,context:{}}}
+   capabilities:{paymasterService:{url:paymasterUrl,context:{sponsorshipPolicyId:window.__ailenePolicyId}}}
  }]});
  callBatchId=sent?.id||sent?.batchId||sent;
  broadcastRequested=true;
