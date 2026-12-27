@@ -49,6 +49,7 @@ class Opportunity(BaseModel):
     total_cost_bps: Decimal
     net_edge_bps: Decimal
     estimated_net_profit_usd: Decimal
+    gas_diagnostic_usd: Decimal = Decimal("0")
     observed_at: datetime
     is_stale: bool = False
 

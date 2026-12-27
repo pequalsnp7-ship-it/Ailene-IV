@@ -57,18 +57,52 @@ def _simplify(cnf: CNF, variable: int, value: bool) -> CNF | None:
     return tuple(result)
 
 
+def _deep_prune(cnf: CNF) -> CNF:
+    """Remove redundant search-tree nodes: tautologies, duplicates, and subsumed clauses.
+
+    This is semantics-preserving CNF reduction, not a polynomial-time SAT method.
+    """
+    unique: set[frozenset[int]] = set()
+    for clause in cnf:
+        items = frozenset(clause)
+        if any(-literal in items for literal in items):
+            continue
+        unique.add(items)
+
+    # Short clauses first: a retained subset makes every superset redundant.
+    kept: list[frozenset[int]] = []
+    for clause in sorted(unique, key=lambda item: (len(item), tuple(sorted(item)))):
+        if not any(previous.issubset(clause) for previous in kept):
+            kept.append(clause)
+    return tuple(tuple(sorted(clause, key=lambda lit: (abs(lit), lit < 0))) for clause in kept)
+
+
 def _propagate(cnf: CNF, assignment: dict[int, bool]) -> tuple[CNF, dict[int, bool]] | None:
     """Perform unit propagation and detect contradictions."""
-    current = cnf
+    current = _deep_prune(cnf)
     values = dict(assignment)
     while True:
+        current = _deep_prune(current)
         if not current:
             return current, values
         units = [clause[0] for clause in current if len(clause) == 1]
-        if not units:
+        if units:
+            literals = units
+        else:
+            polarity: dict[int, set[bool]] = {}
+            for clause in current:
+                for literal in clause:
+                    polarity.setdefault(abs(literal), set()).add(literal > 0)
+            # Pure literals can be fixed without branching and safely prune a subtree.
+            literals = [
+                variable if signs == {True} else -variable
+                for variable, signs in sorted(polarity.items())
+                if len(signs) == 1
+            ]
+        if not literals:
             return current, values
         changed = False
-        for literal in units:
+        for literal in literals:
             variable, value = abs(literal), literal > 0
             previous = values.get(variable)
             if previous is not None and previous != value:
@@ -100,9 +134,18 @@ def solve_3cnf(clauses: Iterable[Iterable[int]]) -> dict[int, bool] | None:
         if not reduced:
             return current
 
-        counts = Counter(abs(lit) for clause in reduced for lit in clause)
+        # Weighted occurrence (short clauses count more) chooses a useful split.
+        positive: Counter[int] = Counter()
+        negative: Counter[int] = Counter()
+        for clause in reduced:
+            weight = 1 << (3 - len(clause))
+            for literal in clause:
+                (positive if literal > 0 else negative)[abs(literal)] += weight
+        counts = positive + negative
         variable = max(counts, key=lambda item: (counts[item], -item))
-        for value in (True, False):
+        branch_values = (positive[variable] >= negative[variable],
+                         positive[variable] < negative[variable])
+        for value in branch_values:
             next_state = _simplify(reduced, variable, value)
             if next_state is None:
                 continue

@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AILENE IV — New York Trading Floor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{color-scheme:dark;--bg:#05070b;--panel:#0c1119;--line:#1c2a3a;--muted:#7e91a8;--text:#eef4fc;--cyan:#65e4ff;--green:#73f0b0;--red:#ff6d7a;--amber:#ffc66d;font:15px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}body{max-width:1440px;margin:0 auto;padding:28px 28px 70px;background:radial-gradient(ellipse at 50% -18%,#15304a 0,transparent 44%),linear-gradient(180deg,#070b11,#05070b 55%);min-height:100vh}
+main{background:transparent;border:0;padding:0;max-width:none}
+h1{font-size:clamp(2rem,4vw,3.8rem);letter-spacing:-.065em;line-height:.98;margin:0;font-weight:800}
+h2{font-size:1rem;letter-spacing:.04em;text-transform:uppercase;margin:0 0 15px;color:#c5d4e6}
+label{display:block;margin:14px 0 6px;color:#a9bacd;font-size:.84rem}
+input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #34465b;background:#080e16;color:#fff}
+button{margin:14px 8px 0 0;padding:12px 16px;border:1px solid #2a5065;border-radius:8px;background:linear-gradient(135deg,#a1f0ff,#53b9dc);color:#04111a;font-weight:800;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}#manualTrade{min-height:56px;min-width:220px;font-size:1rem;background:linear-gradient(135deg,#b6ffd8,#55d79b);border:2px solid #73f0b0}#manualTrade:focus-visible{outline-color:#b6ffd8}
+input[type=range]{padding:0;accent-color:var(--cyan)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;border-radius:8px;color:#b8cadc}
+.small{color:var(--muted);font-size:.88rem}.warning{color:var(--amber)}.ok{color:var(--green)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding:2px 0 22px;margin-bottom:35px}
+.brand{font:500 12px 'DM Mono',monospace;letter-spacing:.23em;color:var(--cyan)}
+.status-pill{font:11px 'DM Mono',monospace;color:var(--green);border:1px solid #24533f;padding:8px 11px;border-radius:30px;letter-spacing:.12em}
+.hero{display:grid;grid-template-columns:1.25fr .75fr;gap:30px;align-items:end;margin-bottom:28px}
+.eyebrow{font:11px 'DM Mono',monospace;color:var(--cyan);letter-spacing:.22em;margin-bottom:14px}
+.hero-copy{color:#91a4b9;max-width:670px;line-height:1.65;margin:18px 0 0}
+.hero-aside{border-left:1px solid #284056;padding:4px 0 4px 22px;color:#8fa4ba;font:12px/1.8 'DM Mono',monospace}
+.hero-aside strong{color:#e9f7ff;font-size:17px;display:block}
+.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;margin:16px 0}
+.panel{background:linear-gradient(145deg,rgba(15,24,36,.96),rgba(8,13,21,.97));border:1px solid var(--line);border-radius:14px;padding:19px;box-shadow:0 16px 55px #0005;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);margin-right:7px}
+.mono{font:12px 'DM Mono',monospace;color:#a5b8cc}
+.ticker-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.metric{background:#080e16;border:1px solid #1b2b3d;border-radius:10px;padding:14px;min-width:0}
+.metric .name{font:10px 'DM Mono',monospace;letter-spacing:.14em;color:#71879e}
+.metric .value{font-size:clamp(1.1rem,2.5vw,1.8rem);font-weight:800;letter-spacing:-.04em;margin:9px 0 3px;overflow-wrap:anywhere}
+.metric .sub{font:11px 'DM Mono',monospace;color:var(--muted)}
+.news-list{display:flex;flex-direction:column;gap:0;max-height:355px;overflow:auto}
+.news-item{padding:12px 0;border-bottom:1px solid #1b2938}
+.news-item:last-child{border:0}.news-item a{color:#dce9f7;text-decoration:none;font-weight:600;line-height:1.45}
+.news-item a:hover{color:var(--cyan)}.news-meta{font:10px 'DM Mono',monospace;color:#788da4;margin-top:7px}
+.breaking{font:9px 'DM Mono',monospace;color:#fff;background:#a52d42;padding:4px 7px;border-radius:3px;margin-right:7px;letter-spacing:.1em;animation:breakingFlash 1.15s steps(2,end) infinite}@keyframes breakingFlash{50%{background:#f04c60;box-shadow:0 0 15px #f04c6070}}
+.console{margin-top:22px}.console summary{cursor:pointer;color:#9cb1c7;font:11px 'DM Mono',monospace;letter-spacing:.15em;text-transform:uppercase;padding:13px 0}
+.console-inner{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.agent-box{margin:22px 0;padding:16px;border:1px solid #34465b;border-radius:10px;background:#080e16}
+#result{max-height:310px;overflow:auto;font-size:11px}
+@media(max-width:800px){body{padding:18px 14px 45px}.hero,.grid{grid-template-columns:1fr}.hero-aside{border-left:0;border-top:1px solid #284056;padding:15px 0 0}.ticker-grid{grid-template-columns:1fr 1fr}.topbar{margin-bottom:25px}}
+
+/* Trading-floor redesign */
+:root{--bg:#10100e;--panel:#191916;--line:#39372f;--muted:#aaa38f;--text:#f3efe3;--cyan:#d6b66c;--green:#75c79a;--red:#e47b70;--amber:#e9bd72}
+body{max-width:1600px;padding:0 30px 72px;background:#11110f;color:var(--text);font-family:Georgia,'Times New Roman',serif}
+.topbar{padding:22px 0 17px;margin-bottom:25px;border-color:#494538}
+.brand{font:700 13px Arial,sans-serif;letter-spacing:.3em;color:#d8b86e}
+.topbar .mono,.hero-aside,.eyebrow,.panel .mono,.metric .name,.metric .sub,.news-meta{font-family:Arial,sans-serif}
+.status-pill{color:#8fd0a7;border-color:#3b644c}
+.hero{grid-template-columns:1.25fr .75fr;gap:28px;align-items:stretch;margin:0 0 20px}
+.hero>div:first-child{padding:34px 0}
+.hero h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.045em;line-height:1.02;font-size:clamp(2.5rem,5vw,5rem)}
+.hero .eyebrow{color:#d8b86e;letter-spacing:.18em}
+.hero-copy{font:16px/1.65 Georgia,serif;color:#c4bdad}
+.hero-aside{border:0;padding:0;min-height:280px;border-radius:3px;overflow:hidden;background:linear-gradient(90deg,#15130d33,#15130d00),url('https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400') center 42%/cover;display:flex;flex-direction:column;justify-content:flex-end;padding:20px;color:#fff;text-shadow:0 2px 8px #000;font-size:11px;line-height:1.6}
+.hero-aside strong{font:700 18px Georgia,serif;color:#fff}
+.panel{background:#191916;border:1px solid #3a382f;border-radius:3px;box-shadow:none}
+h2{font:700 12px Arial,sans-serif;letter-spacing:.15em;color:#d8cba9}
+.metric{background:#12120f;border:1px solid #39372f;border-radius:2px}
+.metric .value{font-family:Georgia,serif;font-weight:500}
+button{border-radius:2px;background:#d5b66f;color:#1b170d;border-color:#9d8148}
+input{border-radius:2px}
+.console-inner{background:#191916}
+#marketFloor{margin:20px 0 24px}
+.floor-title{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:0 0 12px}
+.floor-title h2{font:500 clamp(22px,3vw,34px) Georgia,serif;letter-spacing:-.02em;text-transform:none;color:#f0e8d5;margin:0}
+.floor-title p{font:11px Arial,sans-serif;color:#a99e86;margin:0}
+.tv-wrap{background:#191916;border:1px solid #39372f;padding:8px 10px;margin:12px 0 16px;min-height:76px}
+.floor-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.floor-card>a{display:block;height:100%;min-height:235px}.floor-card>a img{height:100%}
+.floor-card{position:relative;min-height:235px;overflow:hidden;background:#252219;border:1px solid #3c382e}
+.floor-card img{width:100%;height:100%;min-height:235px;object-fit:cover;display:block;filter:sepia(.16) contrast(1.03)}
+.floor-card:after{content:'';position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#0b0a08d9)}
+.floor-caption{position:absolute;z-index:1;left:18px;right:18px;bottom:16px;color:white}
+.floor-caption strong{font:500 23px Georgia,serif;display:block}
+.floor-caption span{font:10px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#e1c98f}
+.photo-credit{font:10px Arial,sans-serif;color:#89816e;margin:7px 0 0}
+#marketStatus{color:#91c8a4}
+@media(max-width:800px){body{padding:0 14px 44px}.hero{grid-template-columns:1fr}.hero>div:first-child{padding:22px 0 0}.hero-aside{min-height:190px}.floor-grid{grid-template-columns:1fr}.floor-card{min-height:190px}.floor-card img{min-height:190px}.floor-title{align-items:start;flex-direction:column}}
+
+
+#publicDexDesk table th,#publicDexDesk table td{border-bottom:1px solid #39372f;padding:10px 8px;text-align:left;white-space:nowrap}#publicDexDesk table tbody tr:hover{background:#242219}#publicDexDesk button{margin:0}
+</style>
+</head>
+<body>
+<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">NEW YORK · MARKETS · COMMODITIES · EQUITIES</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
+<section class="hero"><div><div class="eyebrow">THE NEW YORK MARKET DESK · EST. IN THE OPEN-OUTCRY TRADITION</div><h1>Where the markets meet the floor.</h1><p class="hero-copy">A live market room for the S&P 500, energy, precious metals and leading equities — with the character of the old New York trading floors.</p><p class="hero-copy">Quotes are supplied by the embedded market-data provider. Exchange real-time entitlements vary; delayed data is not represented as real-time.</p></div><div class="hero-aside"><strong>THE FLOOR NEVER SLEEPS</strong>NEW YORK STOCK EXCHANGE · COMMODITIES<br>OIL · GOLD · S&P 500 · EQUITIES<br><span>HISTORIC FLOOR PHOTOGRAPHY</span></div></section>
+
+<section id="marketFloor">
+ <div class="floor-title"><h2>The trading floors · open outcry</h2><p>Archival floor scenes · New York and U.S. futures markets</p></div>
+ <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
+ <div class="floor-grid">
+  <article class="floor-card"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400" alt="New York Stock Exchange brokers on the trading floor, 1963" loading="lazy"><div class="floor-caption"><span>New York Stock Exchange · 1963</span><strong>Wall Street specialists & brokers</strong></div></article>
+  <article class="floor-card"><img src="https://s.hdnux.com/photos/34/52/15/7512942/6/1920x0.jpg" alt="New York Mercantile Exchange crude oil trading pit, 1996" loading="lazy"><div class="floor-caption"><span>NYMEX · Crude oil pit · 1996</span><strong>Oil traders in the ring</strong></div></article>
+  <article class="floor-card"><a href="https://www.youtube.com/watch?v=FZI1vWZFybw" target="_blank" rel="noopener" aria-label="Watch archival COMEX gold pit footage from October 1981"><img src="https://img.youtube.com/vi/FZI1vWZFybw/hqdefault.jpg" alt="Archival COMEX gold pit documentary footage, October 1981" loading="lazy"></a><div class="floor-caption"><span>COMEX · World Trade Center · 1981</span><strong>Gold pit · Watch the archive film ↗</strong></div></article>
+  <article class="floor-card"><img src="https://images.wsj.net/im-66634235?height=503&width=700" alt="CME futures traders using hand signals in the open outcry pit" loading="lazy"><div class="floor-caption"><span>CME · Futures trading pit · 2003</span><strong>S&amp;P-era futures floor action</strong></div></article>
+ </div>
+ <p class="photo-credit">Archival sources: Library of Congress / Wikimedia Commons (NYSE); SFGATE photo archive (NYMEX oil pit); Henry Lamborn’s 1981 COMEX gold-pit documentary (video thumbnail links to original film); Wall Street Journal archive (CME floor). <a href="https://commons.wikimedia.org/wiki/File:NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg" target="_blank" rel="noopener">NYSE archive record</a> · <a href="https://www.sfgate.com/business/article/Traders-miss-the-roar-of-the-pits-6076250.php" target="_blank" rel="noopener">NYMEX oil pit story</a> · <a href="https://www.youtube.com/watch?v=FZI1vWZFybw" target="_blank" rel="noopener">COMEX gold pit film</a> · <a href="https://www.wsj.com/finance/stocks/cme-chicago-futures-exchange-traders-lawsuit-40d29a7e" target="_blank" rel="noopener">CME floor archive</a>.</p>
+</section>
+
+
+<section class="panel" id="publicDexDesk" style="margin:20px 0">
+ <div class="panel-head"><h2><span class="live-dot"></span>Public DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
+ <p class="small">Keyless public pool information and historical candles. Read-only: no wallet connection, operator token, or private exchange credentials required. Provider data is cached and is not a tick-by-tick execution quote.</p>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0">
+  <label for="dexNetwork" style="margin:0">Network</label>
+  <select id="dexNetwork" style="width:auto;min-width:150px;padding:10px;background:#12120f;color:#f3efe3;border:1px solid #514b3b">
+   <option value="base" selected>Base</option><option value="eth">Ethereum</option><option value="arbitrum">Arbitrum</option><option value="optimism">Optimism</option><option value="polygon_pos">Polygon</option><option value="bsc">BNB Chain</option>
+  </select>
+  <button type="button" id="dexRefresh">Refresh public pools</button>
+ </div>
+ <div style="overflow:auto"><table id="dexPoolTable" style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:620px">
+  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>HISTORY</th></tr></thead>
+  <tbody id="dexPoolRows"><tr><td colspan="6" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
+ </table></div>
+ <div id="dexHistoryPanel" style="margin-top:18px;display:none">
+  <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
+  <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:520px"><thead><tr style="text-align:left;color:#d8cba9"><th>TIME</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="dexHistoryRows"></tbody></table></div>
+ </div>
+ <p class="photo-credit">Public data source: <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> · keyless public API · provider cache and rate limits apply.</p>
+</section>
+
+<section class="grid">
+ <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Digital-asset execution tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
+ <div class="ticker-grid">
+  <div class="metric"><div class="name">ETH / USD · COINGECKO</div><div id="ethPrice" class="value">—</div><div id="ethChange" class="sub">Awaiting reference feed</div></div>
+  <div class="metric"><div class="name">USDC / USD · COINGECKO</div><div id="usdcPrice" class="value">—</div><div class="sub">USD reference</div></div>
+  <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
+ </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
+ <div class="panel"><div class="panel-head"><h2>Market news wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
+</section>
+<main>
+<details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
+<h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
+<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
+<p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
+<label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
+<label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
+<label>Output token address (Ethereum mainnet)</label><input id="tokenOut" value="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2">
+<section style="margin:22px 0;padding:16px;border:1px solid #52647c;border-radius:10px">
+<h2 style="font-size:1.1rem;margin:0 0 8px">Autonomous agent pool</h2>
+<label for="agentCount">Agent volume: <strong id="agentCountValue">1</strong> / 500</label>
+<input id="agentCount" type="range" min="1" max="500" step="1" value="1" style="width:100%">
+<button id="agentStart" type="button">START AGENTS</button><button id="agentStop" type="button">STOP AGENTS</button>
+<p id="agentState" class="small">Stopped · execution adapter not connected</p>
+<p class="small warning">Standby control only: the market scanner and execution adapter are not connected. Starting agent slots does not place trades.</p>
+</section>
+<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">MANUAL TRADE</button><p id="manualTradeHelp" class="small">Starts a fresh quote, prepares the exact transaction, then asks for your confirmation and wallet approval. It never bypasses the profit and execution checks.</p>
+<p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
+</div></details>
+</main>
+<script type="module">
+import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
+const $=id=>document.getElementById(id);
+
+async function loadPublicDexPools(){
+ const network=$("dexNetwork").value, rows=$("dexPoolRows"), stamp=$("publicDexStamp");
+ stamp.textContent="FETCHING PUBLIC DATA…";rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">Loading…</td></tr>';
+ try{
+  const response=await fetch("/api/dex/pools?network="+encodeURIComponent(network),{cache:"no-store"});
+  const packet=await response.json();if(!response.ok)throw new Error(packet.detail||"Public pool request failed");
+  rows.replaceChildren();
+  for(const pool of packet.pools||[]){
+   const tr=document.createElement("tr");
+   const cells=[pool.name||pool.address,pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
+   for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
+   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="View candles";
+   button.onclick=()=>loadPublicDexHistory(network,pool.address,pool.name||pool.address);action.append(button);tr.append(action);rows.append(tr);
+  }
+  if(!rows.children.length)rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">No pools returned for this network.</td></tr>';
+  stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+new Date(packet.data_timestamp).toLocaleTimeString();
+ }catch(error){rows.innerHTML='<tr><td colspan="6" class="warning" style="padding:12px"></td></tr>';rows.querySelector("td").textContent=error.message;stamp.textContent="PUBLIC FEED UNAVAILABLE";}
+}
+async function loadPublicDexHistory(network,address,name){
+ const panel=$("dexHistoryPanel"),rows=$("dexHistoryRows");panel.style.display="block";$("dexHistoryTitle").textContent=name+" · 48 hourly candles";rows.innerHTML='<tr><td colspan="6">Loading history…</td></tr>';
+ try{
+  const url="/api/dex/history?network="+encodeURIComponent(network)+"&pool_address="+encodeURIComponent(address)+"&timeframe=hour&aggregate=1&limit=48";
+  const response=await fetch(url,{cache:"no-store"}),packet=await response.json();if(!response.ok)throw new Error(packet.detail||"History request failed");
+  rows.replaceChildren();
+  for(const candle of (packet.candles||[]).slice().reverse()){
+   const tr=document.createElement("tr"),date=new Date(candle.timestamp*1000).toLocaleString();
+   for(const value of [date,...["open","high","low","close"].map(k=>Number(candle[k]).toLocaleString("en-US",{maximumFractionDigits:8})),money(Number(candle.volume_usd))]){
+    const td=document.createElement("td");td.textContent=value;tr.append(td);
+   }rows.append(tr);
+  }
+  if(!rows.children.length)rows.innerHTML='<tr><td colspan="6">No historical candles returned.</td></tr>';
+ }catch(error){rows.innerHTML='<tr><td colspan="6"></td></tr>';rows.querySelector("td").textContent=error.message;}
+}
+$("dexRefresh").addEventListener("click",loadPublicDexPools);
+$("dexNetwork").addEventListener("change",loadPublicDexPools);
+loadPublicDexPools();
+
+let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
+let broadcastRequested=false;
+const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
+const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
+const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
+function startNewsWire(){
+ const es=new EventSource("/api/news/stream");
+ es.onopen=()=>{$("newsStatus").textContent="LIVE";};
+ es.onerror=()=>{$("newsStatus").textContent="RECONNECTING";};
+ es.onmessage=(event)=>{
+  try{
+   const packet=JSON.parse(event.data),items=packet.items||[];
+   if(!items.length&&$("newsList").children.length)return;
+   const existing=new Set(Array.from($("newsList").querySelectorAll("[data-news-id]")).map(x=>x.dataset.newsId));
+   for(const item of items){
+    if(existing.has(item.id))continue;
+    const row=document.createElement("article");row.className="news-item";row.dataset.newsId=item.id;
+    const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title;
+    const meta=document.createElement("div");meta.className="news-meta";
+    if(item.breaking){const tag=document.createElement("span");tag.className="breaking";tag.textContent="BREAKING";meta.append(tag);}
+    meta.append(document.createTextNode(item.source+" · "+ageLabel(item.age_minutes)));
+    row.append(link,meta);$("newsList").prepend(row);
+   }
+   while($("newsList").children.length>30)$("newsList").lastElementChild.remove();
+   if(items.length)$("newsStatus").textContent="LIVE · "+items.length+" NEW";
+  }catch(_){$("newsStatus").textContent="FEED PARSE ERROR";}
+ };
+}
+let marketAbort=null;
+async function startMarketTape(){
+ if(!address||!$("operator").value.trim()){$("marketStatus").textContent="AUTH REQUIRED";return;}
+ if(marketAbort)marketAbort.abort();
+ marketAbort=new AbortController();
+ $("marketStatus").textContent="CONNECTING";
+ try{
+  const response=await fetch("/api/market/stream",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({wallet_address:address,amount_usdc:$("amount").value.trim(),token_out:$("tokenOut").value.trim()}),signal:marketAbort.signal});
+  if(!response.ok)throw new Error((await response.text()).slice(0,220));
+  $("marketStatus").textContent="LIVE";
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   const chunks=buffer.split("\n\n");buffer=chunks.pop()||"";
+   for(const chunk of chunks){
+    const line=chunk.split("\n").find(x=>x.startsWith("data: "));
+    if(!line)continue;
+    const packet=JSON.parse(line.slice(6));
+    if(packet.type==="error"){$("marketStatus").textContent="FEED ERROR";continue;}
+    const cg=packet.coingecko||{},eth=cg.token_out||{},usd=cg.usdc||{};
+    $("ethPrice").textContent=money(eth.price_usd);
+    const change=Number(eth.change_24h_percent);
+    $("ethChange").textContent=Number.isFinite(change)?(change>=0?"+":"")+change.toFixed(2)+"% · 24H":"24H change unavailable";
+    $("ethChange").style.color=change>=0?"var(--green)":"var(--red)";
+    $("usdcPrice").textContent=money(usd.price_usd);
+    const routes=packet.uniswap?.routing||packet.uniswap?.route||"QUOTE UPDATED";
+    $("routeState").textContent=String(routes).replaceAll("_"," ");
+    $("routeTime").textContent="Fresh Uniswap quote";
+    $("marketUpdated").textContent="Updated "+new Date(packet.timestamp).toLocaleTimeString()+" · CoinGecko + Uniswap";
+    $("marketStatus").textContent="LIVE";
+   }
+  }
+ }catch(error){if(error.name!=="AbortError"){$("marketStatus").textContent="OFFLINE";$("marketUpdated").textContent=error.message;}}
+}
+
+async function refreshServerStatus(){
+ try{
+  const response=await fetch("/api/live/status",{cache:"no-store"});
+  const status=await response.json();
+  if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
+  window.__ailenePolicyId=status.sponsorship_policy_id||null;
+  if(!status.configured){
+   show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
+    instruction:"Operator configuration is incomplete. Check private Render service settings. Secret values and internal configuration are never displayed in this dashboard."});
+  }else{
+   show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",
+    instruction:"Connect the authorized wallet and request a fresh live quote. No trade has been sent."});
+  }
+ }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
+}
+function txCall(tx,label){
+ if(!tx||!tx.to||!tx.data)throw new Error("Uniswap did not return complete "+label+" transaction calldata.");
+ return {to:tx.to,data:tx.data,value:tx.value||"0x0"};
+}
+function statusCode(status){
+ if(typeof status==="number"&&Number.isFinite(status))return status;
+ if(typeof status!=="string")return null;
+ const value=status.trim().toUpperCase();
+ if(value==="PENDING")return 100;
+ if(value==="CONFIRMED")return 200;
+ if(value==="FAILED")return 400;
+ if(/^0X[0-9A-F]+$/i.test(value))return Number.parseInt(value,16);
+ if(/^\d+$/.test(value))return Number(value);
+ return null;
+}
+function terminalStatus(s){
+ const code=statusCode(s?.status);
+ return code===200||code===400;
+}
+function receiptSummary(s){
+ const receipts=Array.isArray(s?.receipts)?s.receipts:[];
+ return receipts.map(r=>{
+   const hash=r.transactionHash||r.transaction_hash||r.hash||null;
+   return {
+     transactionHash:hash,
+     status:r.status??null,
+     blockNumber:r.blockNumber??r.block_number??null,
+     explorer:hash?"https://etherscan.io/tx/"+hash:null
+   };
+ });
+}
+function receiptFailed(receipt){
+ const value=receipt?.status;
+ if(value===0||value==="0"||value==="0x0"||value===false)return true;
+ if(typeof value==="string"&&value.toLowerCase()==="failed")return true;
+ return false;
+}
+$("connect").onclick=async()=>{try{
+ if(!window.ethereum)throw new Error("MetaMask was not detected. Open this page in a browser with MetaMask enabled.");
+ provider=window.ethereum;wallet=createWalletClient({transport:custom(provider)});
+ [address]=await wallet.requestAddresses();
+ const chainId=await wallet.getChainId();
+ if(chainId!==1)throw new Error("Switch MetaMask to Ethereum Mainnet (chain ID 1).");
+ $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
+ $("quote").disabled=false;
+ startMarketTape();
+ show("Wallet connected. No transaction has been sent.");
+}catch(e){show(e.message)}};
+$("quote").onclick=async()=>{try{
+ window.__ailenePreparedCalls=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
+ $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
+ if(!address)throw new Error("Connect MetaMask first.");
+ const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
+ if(!isAddress(tokenOut))throw new Error("Enter a valid output token address.");
+ const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x1"]]});
+ const c=caps?.["0x1"]||{};
+ if(c.atomic?.status!=="supported"&&c.atomic?.status!=="ready")
+   throw new Error("This MetaMask account does not report atomic wallet_sendCalls support on Ethereum. No transaction was sent.");
+ if(c.paymasterService?.supported!==true)
+   throw new Error("This connected wallet does not report EIP-7677 paymasterService support on Ethereum. Pimlico sponsorship cannot be requested through this wallet yet. No unsponsored fallback will be used.");
+ const check=await api("/api/live/check-approval",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
+ approvalData=check.approval||null;
+ const cancelData=check.cancel||null;
+ quoteData=await api("/api/live/quote",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
+ if(quoteData.routing&&quoteData.routing!=="CLASSIC")throw new Error("Uniswap returned "+quoteData.routing+" routing; this execution path accepts classic on-chain swaps only.");
+ let signature=null;
+ if(quoteData.permitData){
+   signature=await provider.request({method:"eth_signTypedData_v4",params:[address,JSON.stringify(quoteData.permitData)]});
+ }
+ swapData=await api("/api/live/swap",{quote:quoteData.quote,permit_data:quoteData.permitData||null,signature});
+ const tx=swapData.swap||swapData.swapTransaction;
+ if(!tx)throw new Error("Uniswap did not return swap transaction calldata.");
+ const calls=[];
+ if(cancelData)calls.push(txCall(cancelData,"approval reset"));
+ if(approvalData)calls.push(txCall(approvalData,"approval"));
+ calls.push(txCall(tx,"swap"));
+ const proxy=quoteData.paymaster_proxy;
+ if(!proxy?.expiry||!proxy?.signature)throw new Error("Server did not provide a valid short-lived Pimlico proxy authorization.");
+ paymasterUrl=location.origin+"/api/live/paymaster?expiry="+encodeURIComponent(proxy.expiry)+"&signature="+encodeURIComponent(proxy.signature);
+ window.__ailenePreparedCalls=calls;
+ const q=quoteData.quote||{};
+ show({
+   state:"PREPARED — NOT BROADCAST",
+   wallet:address,chain:"Ethereum Mainnet",input:"USDC "+amount,
+   outputToken:tokenOut,routing:quoteData.routing||"Uniswap classic",
+   quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
+   minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
+   approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
+   gasSponsor:"Pimlico verifying paymaster — sponsored under configured policy",
+   quoteSources:quoteData.quote_sources,
+   coingeckoMarketReference:quoteData.market_reference,
+   uniswapExecutableQuote:quoteData.quote,
+   instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in MetaMask. Nothing has been submitted."
+ });
+ $("submit").disabled=false;
+}catch(e){show("Quote/prepare failed: "+e.message)}finally{$("quote").disabled=false}};
+$("submit").onclick=async()=>{try{
+ if(broadcastRequested)throw new Error("This call batch was already accepted by MetaMask. Do not submit it again; check the batch status or transaction receipt.");
+ if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
+ const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Ethereum Mainnet, requesting Pimlico gas sponsorship? MetaMask will show the final request for your approval.");
+ if(!approved){show("Cancelled. No transaction was submitted.");return}
+ $("submit").disabled=true;
+ const sent=await provider.request({method:"wallet_sendCalls",params:[{
+   version:"2.0.0",from:address,chainId:"0x1",atomicRequired:true,
+   calls:window.__ailenePreparedCalls,
+   capabilities:{paymasterService:{url:paymasterUrl,context:{sponsorshipPolicyId:window.__ailenePolicyId}}}
+ }]});
+ callBatchId=sent?.id||sent?.batchId||sent;
+ broadcastRequested=true;
+ show({state:"BROADCAST REQUEST ACCEPTED BY WALLET",batchId:callBatchId,
+   walletResponse:sent,note:"This confirms wallet acceptance only. Waiting for on-chain status and receipt."});
+ for(let i=0;i<60;i++){
+   await new Promise(r=>setTimeout(r,2000));
+   const s=await provider.request({method:"wallet_getCallsStatus",params:[callBatchId]});
+   const code=statusCode(s?.status);
+   const receipts=receiptSummary(s);
+   const failed=code===400||receipts.some(receiptFailed);
+   const confirmed=code===200&&!failed;
+   show({state:failed?"FAILED":confirmed?"CONFIRMED":"PENDING",
+     batchId:callBatchId,status:s.status,statusCode:code,atomic:s.atomic,receipts,
+     transactionLinks:receipts.map(r=>r.explorer).filter(Boolean),
+     receiptVerification:receipts.length?"Receipt data returned by wallet":"Wallet has not returned receipt details yet",
+     detail:s});
+   if(terminalStatus(s)||failed)break;
+   if(i===59)show({state:"BROADCAST — CONFIRMATION TIMEOUT",batchId:callBatchId,status:s.status,
+     note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in MetaMask."});
+ }
+}catch(e){
+ show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
+   batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
+}finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+$("manualTrade").onclick=async()=>{
+ const button=$("manualTrade");
+ button.disabled=true;
+ try{
+  if(!address)throw new Error("Connect MetaMask first.");
+  await $("quote").onclick();
+  if(!window.__ailenePreparedCalls?.length){show("Manual trade stopped: no valid fresh transaction was prepared. No transaction was sent.");return;}
+  await $("submit").onclick();
+ }catch(e){show({state:"MANUAL TRADE NOT SUBMITTED",error:e.message});}
+ finally{button.disabled=false;}
+};
+const agentCount=$("agentCount"), agentCountValue=$("agentCountValue"), agentState=$("agentState");
+agentCount.oninput=()=>{agentCountValue.textContent=agentCount.value;};
+async function agentApi(path,method="POST",body){return api(path,body||{}).catch(async e=>{throw e;});}
+async function refreshAgentStatus(){
+ try{
+  const r=await fetch("/api/agents/status",{cache:"no-store"});const s=await r.json();
+  agentCount.value=s.requested_agents||1;agentCountValue.textContent=agentCount.value;
+  agentState.textContent=(s.running?"STANDBY RUNNING":"STOPPED")+" · "+(s.active_agents||0)+" active slots · "+s.message;
+ }catch(e){agentState.textContent="Agent status unavailable: "+e.message;}
+}
+async function setAgentCount(){
+ const r=await fetch("/api/agents/count",{method:"PUT",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({agents:Number(agentCount.value)})});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not update agent count");
+ agentState.textContent=s.message+" · "+s.active_agents+" active slots";
+}
+agentCount.onchange=async()=>{try{await setAgentCount();}catch(e){agentState.textContent=e.message;}};
+$("agentStart").onclick=async()=>{try{
+ const c=await setAgentCount();
+ const r=await fetch("/api/agents/start",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not start agent slots");
+ agentState.textContent="STANDBY RUNNING · "+s.active_agents+" slots · "+s.message;
+}catch(e){agentState.textContent="START FAILED: "+e.message;}};
+$("agentStop").onclick=async()=>{try{
+ const r=await fetch("/api/agents/stop",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
+ const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not stop agent pool");
+ agentState.textContent="STOPPED · "+s.message;
+}catch(e){agentState.textContent="STOP FAILED: "+e.message;}};
+refreshAgentStatus();
+refreshServerStatus();
+</script></body></html>

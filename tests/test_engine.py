@@ -27,12 +27,13 @@ def request() -> OpportunityRequest:
     )
 
 
-def test_net_edge_accounts_for_fees_gas_and_slippage():
+def test_base_uses_fixed_quarter_dollar_gas_allowance_not_request_estimate():
     opportunity = analyze_opportunity(request())
     assert opportunity.gross_spread_bps == Decimal("100.00")
-    assert opportunity.total_cost_bps == Decimal("25.00")
-    assert opportunity.net_edge_bps == Decimal("75.00")
-    assert opportunity.estimated_net_profit_usd == Decimal("0.7500")
+    assert opportunity.total_cost_bps == Decimal("20.00")
+    assert opportunity.net_edge_bps == Decimal("80.00")
+    assert opportunity.estimated_net_profit_usd == Decimal("0.8000")
+    assert opportunity.gas_diagnostic_usd == Decimal("0.25")
 
 
 def test_risk_gate_rejects_position_above_limit():
@@ -49,7 +50,9 @@ def test_risk_gate_rejects_position_above_limit():
 
 def test_profiles_cannot_bypass_same_risk_gate():
     opportunity = analyze_opportunity(request())
-    limits = RiskLimits(min_net_edge_bps=Decimal("80"))
+    # The evaluator allows equality at the configured minimum; set the
+    # threshold one basis point above the measured 80 bps to test rejection.
+    limits = RiskLimits(min_net_edge_bps=Decimal("81"))
     decisions = [
         evaluate(opportunity, limits, estimated_slippage_bps=Decimal("10"), profile=p)
         for p in TraderProfile
