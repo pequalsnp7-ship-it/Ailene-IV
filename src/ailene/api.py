@@ -15,7 +15,8 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .engine import analyze_opportunity, rank_m311_decisions
-from .m311_population import LANE_COUNT, M311Lane\nfrom .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
+from .m311_population import LANE_COUNT, M311Lane
+from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
