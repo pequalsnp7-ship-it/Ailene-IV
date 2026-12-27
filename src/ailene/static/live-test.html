@@ -171,19 +171,11 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
 <p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
-<label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
-<label>Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
-<label>Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<section style="margin:22px 0;padding:16px;border:1px solid #52647c;border-radius:10px">
-<h2 style="font-size:1.1rem;margin:0 0 8px">Autonomous agent pool</h2>
-<label for="agentCount">Agent volume: <strong id="agentCountValue">1</strong> / 500</label>
-<input id="agentCount" type="range" min="1" max="500" step="1" value="1" style="width:100%">
-<button id="agentStart" type="button">START AGENTS</button><button id="agentStop" type="button">STOP AGENTS</button>
-<p id="agentState" class="small">Stopped · execution adapter not connected</p>
-<p class="small warning">Standby control only: the market scanner and execution adapter are not connected. Starting agent slots does not place trades.</p>
-</section>
-<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">MANUAL TRADE</button><p id="manualTradeHelp" class="small">Live swaps are available when server configuration and wallet authorization are ready. Review and approve each transaction in your wallet.</p>
-<p id="wallet" class="small">Wallet: not connected</p><pre id="result">Waiting.</pre>
+<label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
+<label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
+<label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
+<button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Get live quote</button><button id="submit" type="button" disabled>Review and broadcast</button><button id="manualTrade" type="button" aria-describedby="manualTradeHelp">PREPARE SINGLE SWAP</button><p id="manualTradeHelp" class="small">This is a single-token swap, not an arbitrage trade. The cross-DEX scanner is not connected to execution yet. Review and approve each transaction in your wallet.</p>
+<p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
 <script type="module">
@@ -493,33 +485,5 @@ $("manualTrade").onclick=async()=>{
  }catch(e){show({state:"MANUAL TRADE NOT SUBMITTED",error:e.message});}
  finally{button.disabled=false;}
 };
-const agentCount=$("agentCount"), agentCountValue=$("agentCountValue"), agentState=$("agentState");
-agentCount.oninput=()=>{agentCountValue.textContent=agentCount.value;};
-async function agentApi(path,method="POST",body){return api(path,body||{}).catch(async e=>{throw e;});}
-async function refreshAgentStatus(){
- try{
-  const r=await fetch("/api/agents/status",{cache:"no-store"});const s=await r.json();
-  agentCount.value=s.requested_agents||1;agentCountValue.textContent=agentCount.value;
-  agentState.textContent=(s.running?"STANDBY RUNNING":"STOPPED")+" · "+(s.active_agents||0)+" active slots · "+s.message;
- }catch(e){agentState.textContent="Agent status unavailable: "+e.message;}
-}
-async function setAgentCount(){
- const r=await fetch("/api/agents/count",{method:"PUT",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({agents:Number(agentCount.value)})});
- const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not update agent count");
- agentState.textContent=s.message+" · "+s.active_agents+" active slots";
-}
-agentCount.onchange=async()=>{try{await setAgentCount();}catch(e){agentState.textContent=e.message;}};
-$("agentStart").onclick=async()=>{try{
- const c=await setAgentCount();
- const r=await fetch("/api/agents/start",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
- const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not start agent slots");
- agentState.textContent="STANDBY RUNNING · "+s.active_agents+" slots · "+s.message;
-}catch(e){agentState.textContent="START FAILED: "+e.message;}};
-$("agentStop").onclick=async()=>{try{
- const r=await fetch("/api/agents/stop",{method:"POST",headers:{"authorization":"Bearer "+$("operator").value}});
- const s=await r.json();if(!r.ok)throw new Error(s.detail||"Could not stop agent pool");
- agentState.textContent="STOPPED · "+s.message;
-}catch(e){agentState.textContent="STOP FAILED: "+e.message;}};
-refreshAgentStatus();
 refreshServerStatus();
 </script></body></html>
