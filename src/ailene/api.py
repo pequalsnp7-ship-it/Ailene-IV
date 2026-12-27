@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .engine import analyze_opportunity, rank_m311_decisions
-from .m311_population import LANE_COUNT, M311Lane
+from .m311_population import LANE_COUNT, M311Lane\nfrom .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
@@ -556,6 +556,30 @@ def m311_rank(request: M311RankRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"lane_count": len(ranked), "ranked": ranked}
+
+
+@app.post("/api/m311/profitable-routes")
+def m311_profitable_routes(request: ProfitableRouteScanRequest):
+    """Run 1,000 independent quote-pair lanes through net-profit pruning and M-311 ranking."""
+    if len(request.lanes) != ROUTE_LANE_COUNT:
+        raise HTTPException(status_code=422, detail=f"Exactly {ROUTE_LANE_COUNT} route lanes are required.")
+    try:
+        lanes = [
+            RouteLane(item.lane_id, item.request, tuple(item.eigenvector))
+            for item in request.lanes
+        ]
+        ranked = scan_profitable_routes(lanes, request.eigenspace_basis)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    eligible = [item for item in ranked if item.eligible]
+    return {
+        "lane_count": len(ranked),
+        "eligible_count": len(eligible),
+        "pruned_count": len(ranked) - len(eligible),
+        "minimum_net_profit_usd": "25.00",
+        "ranked_profitable_routes": eligible,
+        "pruned_routes": [item for item in ranked if item.pruned],
+    }
 
 
 @app.post("/api/opportunities/analyze")
