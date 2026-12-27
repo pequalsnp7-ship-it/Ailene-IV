@@ -57,8 +57,10 @@ def _provider_client() -> httpx.AsyncClient:
     return _provider_http
 
 
-async def _uniswap_post_pooled(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-    chain_id = int(payload.get("chainId") or payload.get("tokenInChainId") or 1)
+async def _uniswap_post_pooled(
+    endpoint: str, payload: dict[str, Any], chain_id: int | None = None
+) -> dict[str, Any]:
+    chain_id = int(chain_id or payload.get("chainId") or payload.get("tokenInChainId") or 1)
     require_live_configuration(chain_id)
     response = await _provider_client().post(
         f"{UNISWAP_URL}/{endpoint}",
@@ -807,7 +809,7 @@ async def live_swap_build(
     if request.signature is not None:
         payload["signature"] = request.signature
     try:
-        return await _uniswap_post_pooled("swap", payload)
+        return await _uniswap_post_pooled("swap", payload, chain_id=quote_chain)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
