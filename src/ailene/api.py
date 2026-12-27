@@ -305,7 +305,7 @@ async def live_quote(
         market_reference = await _coingecko_reference_prices(token_out)
         expiry, signature = make_paymaster_proxy_token()
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Uniswap quote failed: {exc.response.text[:500]}") from exc
+        raise HTTPException(status_code=502, detail=f"Live quote provider failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     result["market_reference"] = market_reference
