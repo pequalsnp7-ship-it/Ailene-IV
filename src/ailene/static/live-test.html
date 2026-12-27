@@ -142,11 +142,11 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <select id="dexNetwork" style="width:auto;min-width:150px;padding:10px;background:#12120f;color:#f3efe3;border:1px solid #514b3b">
    <option value="base" selected>Base</option><option value="eth">Ethereum</option><option value="arbitrum">Arbitrum</option><option value="optimism">Optimism</option><option value="polygon_pos">Polygon</option><option value="bsc">BNB Chain</option>
   </select>
-  <button type="button" id="dexRefresh">Refresh public pools</button>
+  <button type="button" id="dexRefresh">Refresh public pools</button><input id="dexPoolSearch" aria-label="Filter pools by token or pair" placeholder="Filter token / pair" style="width:180px"><select id="dexVenueFilter" aria-label="Filter by DEX venue" style="width:auto;min-width:150px;padding:10px"><option value="">All venues</option></select>
  </div>
  <div style="overflow:auto"><table id="dexPoolTable" style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:620px">
-  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>CHART</th></tr></thead>
-  <tbody id="dexPoolRows"><tr><td colspan="6" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
+  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>DEX VENUE</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>CHART</th></tr></thead>
+  <tbody id="dexPoolRows"><tr><td colspan="7" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
  </table></div>
  <div id="dexHistoryPanel" style="margin-top:18px;display:none">
   <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
@@ -204,23 +204,39 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
 const $=id=>document.getElementById(id);
 
+let publicDexPoolCache=[];
+function renderPublicDexPools(){
+ const rows=$("dexPoolRows"),network=$("dexNetwork").value;
+ const term=$("dexPoolSearch").value.trim().toLowerCase(),venue=$("dexVenueFilter").value.toLowerCase();
+ const selected=publicDexPoolCache.filter(pool=>{
+  const hay=[pool.name,pool.dex_id,pool.base_token?.symbol,pool.quote_token?.symbol].join(" ").toLowerCase();
+  return (!term||hay.includes(term))&&(!venue||String(pool.dex_id||"").toLowerCase()===venue);
+ });
+ rows.replaceChildren();
+ for(const pool of selected){
+  const tr=document.createElement("tr");
+  const cells=[pool.name||pool.address,pool.dex_id||"Unknown",pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
+  for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
+  const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Open chart";
+  button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};action.append(button);tr.append(action);rows.append(tr);
+ }
+ if(!rows.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="small";td.style.padding="12px";td.textContent=publicDexPoolCache.length?"No pools match the selected token/venue filter.":"No pools returned for this network.";tr.append(td);rows.append(tr);}
+}
 async function loadPublicDexPools(){
- const network=$("dexNetwork").value, rows=$("dexPoolRows"), stamp=$("publicDexStamp");
- stamp.textContent="FETCHING PUBLIC DATA…";rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">Loading…</td></tr>';
+ const network=$("dexNetwork").value,rows=$("dexPoolRows"),stamp=$("publicDexStamp");
+ stamp.textContent="FETCHING PUBLIC DATA…";rows.innerHTML='<tr><td colspan="7" class="small" style="padding:12px">Loading…</td></tr>';
  try{
   const response=await fetch("/api/dex/pools?network="+encodeURIComponent(network),{cache:"no-store"});
   const packet=await response.json();if(!response.ok)throw new Error(packet.detail||"Public pool request failed");
-  rows.replaceChildren();
-  for(const pool of packet.pools||[]){
-   const tr=document.createElement("tr");
-   const cells=[pool.name||pool.address,pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
-   for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
-   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Open chart";
-   button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};action.append(button);tr.append(action);rows.append(tr);
-  }
-  if(!rows.children.length)rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">No pools returned for this network.</td></tr>';
-  stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+new Date(packet.data_timestamp).toLocaleTimeString();
- }catch(error){rows.innerHTML='<tr><td colspan="6" class="warning" style="padding:12px"></td></tr>';rows.querySelector("td").textContent=error.message;stamp.textContent="PUBLIC FEED UNAVAILABLE";}
+  publicDexPoolCache=packet.pools||[];
+  const filter=$("dexVenueFilter"),previous=filter.value;
+  const venues=[...new Set(publicDexPoolCache.map(pool=>String(pool.dex_id||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  filter.replaceChildren();const all=document.createElement("option");all.value="";all.textContent="All venues";filter.append(all);
+  for(const venue of venues){const option=document.createElement("option");option.value=venue.toLowerCase();option.textContent=venue;filter.append(option);}
+  if(venues.some(x=>x.toLowerCase()===previous))filter.value=previous;
+  renderPublicDexPools();
+  stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+publicDexPoolCache.length+" POOLS · "+new Date(packet.data_timestamp).toLocaleTimeString();
+ }catch(error){rows.innerHTML='<tr><td colspan="7" class="warning" style="padding:12px"></td></tr>';rows.querySelector("td").textContent=error.message;stamp.textContent="PUBLIC FEED UNAVAILABLE";}
 }
 async function loadPublicDexHistory(network,address,name){
  const panel=$("dexHistoryPanel"),rows=$("dexHistoryRows");panel.style.display="block";$("dexHistoryTitle").textContent=name+" · 48 hourly candles";rows.innerHTML='<tr><td colspan="6">Loading history…</td></tr>';
@@ -238,7 +254,7 @@ async function loadPublicDexHistory(network,address,name){
  }catch(error){rows.innerHTML='<tr><td colspan="6"></td></tr>';rows.querySelector("td").textContent=error.message;}
 }
 $("dexRefresh").addEventListener("click",loadPublicDexPools);
-$("dexNetwork").addEventListener("change",loadPublicDexPools);
+$("dexNetwork").addEventListener("change",loadPublicDexPools);\n$("dexPoolSearch").addEventListener("input",renderPublicDexPools);\n$("dexVenueFilter").addEventListener("change",renderPublicDexPools);
 loadPublicDexPools();
 
 
