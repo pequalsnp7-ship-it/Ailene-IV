@@ -89,6 +89,36 @@ async def _probe(client: httpx.AsyncClient, network: str, name: str, url: str) -
         }
 
 
+async def rpc_read(network: str, method: str, params: list[Any] | None = None) -> dict[str, Any]:
+    """Execute a read-only JSON-RPC method, failing over in configured provider order."""
+    allowed = {
+        "eth_chainId", "eth_blockNumber", "eth_getBlockByNumber",
+        "eth_getBalance", "eth_call", "eth_getLogs", "eth_getTransactionReceipt",
+    }
+    if method not in allowed:
+        raise ValueError("Only allowlisted read-only Ethereum JSON-RPC methods are available.")
+    candidates = rpc_candidates(network)
+    errors: list[dict[str, str]] = []
+    timeout = httpx.Timeout(8.0, connect=3.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for name, url in candidates:
+            try:
+                response = await client.post(
+                    url,
+                    json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []},
+                )
+                response.raise_for_status()
+                body = response.json()
+                if body.get("error"):
+                    raise RuntimeError(str(body["error"])[:240])
+                if "result" not in body:
+                    raise RuntimeError("RPC response omitted result")
+                return {"provider": name, "method": method, "result": body["result"], "failovers": errors}
+            except Exception as exc:
+                errors.append({"provider": name, "error": str(exc)[:200]})
+    raise RuntimeError("All configured RPC read providers failed: " + str(errors))
+
+
 async def probe_rpc_providers(network: str) -> dict[str, Any]:
     candidates = rpc_candidates(network)
     timeout = httpx.Timeout(7.0, connect=3.0)
