@@ -269,7 +269,10 @@ async function refreshRpcHealth(){
    const detail=document.createElement("span");detail.textContent=provider.ok?"BLOCK "+(provider.block_number??"—")+" · "+provider.latency_ms+" ms":(provider.error||"OFFLINE").slice(0,100);
    chip.append(title,detail);host.append(chip);
   }
-  stamp.textContent=(packet.healthy_count||0)+" / "+(packet.providers||[]).length+" HEALTHY · "+new Date(packet.checked_at_epoch*1000).toLocaleTimeString();
+  const blockResponse=await fetch("/api/rpc/block?network=base",{cache:"no-store"});
+  const block=await blockResponse.json();
+  if(!blockResponse.ok)throw new Error(block.detail||"No RPC read provider succeeded");
+  stamp.textContent="READ "+block.provider.toUpperCase()+" · BLOCK "+block.block_number+" · "+(packet.healthy_count||0)+" PROVIDERS HEALTHY";
  }catch(error){stamp.textContent="RPC STATUS ERROR";host.textContent=error.message;}
 }
 renderTradeArchive();refreshRpcHealth();setInterval(refreshRpcHealth,30000);
