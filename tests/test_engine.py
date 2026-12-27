@@ -67,12 +67,13 @@ def test_stale_gas_estimate_rejects_route():
 
 
 def test_zero_gas_estimate_is_rejected():
-    req = request()
-    try:
-        req.estimated_gas_usd = Decimal("0")
-    except Exception:
-        return
-    raise AssertionError("zero-cost gas estimate was accepted")
+    from pydantic import ValidationError
+    import pytest
+
+    payload = request().model_dump()
+    payload["estimated_gas_usd"] = Decimal("0")
+    with pytest.raises(ValidationError):
+        OpportunityRequest(**payload)
 
 
 def test_non_base_uses_supplied_gas_estimate():
