@@ -102,3 +102,25 @@ def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(mon
     assert payload["quote_sources"]["independent_usd_reference"] == "CoinGecko API"
     assert payload["market_reference"]["token_out"]["price_usd"] == 2500.0
     assert payload["quote"]["output"]["amount"] == "12345"
+
+
+
+def test_live_console_module_script_has_valid_javascript():
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        return
+    page = TestClient(app).get("/live").text
+    match = re.search(r'<script type="module">(.*?)</script>', page, re.DOTALL)
+    assert match, "live console module script is missing"
+    checked = subprocess.run(
+        [node, "--check", "--input-type=module"],
+        input=match.group(1),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
