@@ -45,3 +45,25 @@ def test_non_orthonormal_eigenspace_basis_is_rejected():
     lanes = population()
     with pytest.raises(ValueError, match="orthonormal"):
         rank_m311_population(((1,),), lanes, ((1.0, 0.0), (1.0, 0.0)))
+
+
+def test_m311_rank_api_routes_all_1000_lanes_through_engine():
+    from fastapi.testclient import TestClient
+    from ailene.api import app
+
+    client = TestClient(app)
+    body = {
+        "clauses": [[1, 2], [-1, 2], [1, -2]],
+        "lanes": [
+            {"lane_id": i, "assignments": {1: True} if i == 0 else {},
+             "eigenvector": [1.0, 0.0]}
+            for i in range(LANE_COUNT)
+        ],
+        "eigenspace_basis": [[1.0, 0.0], [0.0, 1.0]],
+    }
+    response = client.post("/api/m311/rank", json=body)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["lane_count"] == LANE_COUNT
+    assert payload["ranked"][0]["lane_id"] == 0
+    assert payload["ranked"][0]["solved"] is True
