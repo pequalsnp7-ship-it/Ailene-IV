@@ -201,6 +201,7 @@ def live_status() -> dict[str, Any]:
         "state": "ready" if not missing else "configuration_required",
         "chain": "Ethereum Mainnet",
         "operator_token_required": True,
+        "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID") or None,
     }
 
 
