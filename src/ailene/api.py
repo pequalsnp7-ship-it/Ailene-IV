@@ -97,7 +97,7 @@ def live_status() -> dict[str, Any]:
     token = os.getenv("LIVE_OPERATOR_TOKEN", "")
     if len(token) < 32 or token == "replace-with-a-long-random-secret":
         missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
-    for key in ("UNISWAP_API_KEY", "PIMLICO_API_KEY"):
+    for key in ("UNISWAP_API_KEY", "PIMLICO_API_KEY", "PIMLICO_SPONSORSHIP_POLICY_ID"):
         if not os.getenv(key):
             missing.append(key)
     return {
@@ -109,6 +109,7 @@ def live_status() -> dict[str, Any]:
         "default_output_token": os.getenv("LIVE_TEST_TOKEN_OUT", WETH_MAINNET),
         "operator_token_required": True,
         "wallet_signing": "MetaMask only; no server-side keys",
+        "gas_sponsorship": "Pimlico ERC-7677 sponsorship policy" if not missing else "Not ready",
     }
 
 
