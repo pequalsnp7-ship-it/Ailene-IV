@@ -27,9 +27,14 @@ def analyze_opportunity(request: OpportunityRequest, *, max_quote_age_seconds: i
 
     gross_bps = ((sell.sell_price - buy.buy_price) / buy.buy_price) * BPS
     venue_fees_bps = buy.fee_bps + sell.fee_bps
-    # Gas is diagnostic telemetry only; it never changes route economics or eligibility.
-    gas_usd = BASE_GAS_MAX_USD if buy.chain.strip().lower() in {"base", "base-mainnet", "8453"} else request.estimated_gas_usd
-    total_cost_bps = venue_fees_bps + request.estimated_slippage_bps
+    gas_usd = (
+        BASE_GAS_MAX_USD
+        if buy.chain.strip().lower() in {"base", "base-mainnet", "8453"}
+        else request.estimated_gas_usd
+    )
+    # Include the fixed Base gas allowance in actual projected net economics.
+    gas_bps = gas_usd / request.notional_usd * BPS
+    total_cost_bps = venue_fees_bps + request.estimated_slippage_bps + gas_bps
     net_bps = gross_bps - total_cost_bps
     net_profit = request.notional_usd * net_bps / BPS
 
