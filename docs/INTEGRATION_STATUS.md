@@ -11,8 +11,8 @@
 | M-311 1,000-lane route ranking | Implemented; ranks caller-supplied quote pairs and eigenspace participation |
 | $25 net-profit floor | Implemented in route ranking; subtracts venue fees, slippage, and caller-supplied gas/sponsorship estimate |
 | Gas estimate freshness | Implemented; zero and stale gas estimates are rejected and source/time metadata are required |
-| Live gas/sponsorship estimator | Not yet implemented as a trusted route producer; callers must supply an actual estimate |
-| Cross-DEX two-leg execution | Not implemented; current live swap path is a single Uniswap leg |
+| Live gas/sponsorship estimator | Route preparation consumes Uniswap swap gasFee, Sushi simulated gas × live Base gas price, live WETH/USD, WETH approval eth_estimateGas, and configured Pimlico markup; final L1 fee and actual sponsor charge reconciled only after receipt/billing |
+| Cross-DEX two-leg execution | Implemented for canonical Base USDC→WETH→USDC: Uniswap first leg, Sushi simulated return leg, exact WETH approval, all in one atomic wallet batch; currently operator-approved, not unattended |
 | Autonomous agent pool / unattended signing | Not implemented; no server-side signer or autonomous execution worker is deployed |
 | Live secrets | Render service-level variable listing showed only `LIVE_TRADING_ENABLED`; linked environment-group variables are not included in that listing. Runtime readiness must be read from `/api/live/status?chain_id=8453`. Secret values must never be printed or committed. |
 | Universal polynomial 3-SAT proof | Research track only; no P=NP claim |
@@ -23,8 +23,8 @@ The Render service `ailene-iv-live-console` is configured to deploy from `featur
 
 ## Required work before autonomous cross-DEX execution
 
-1. Connect a trusted live quote producer to the 1,000 lanes and derive gas plus sponsorship cost from the actual Base transaction/UserOperation and current Pimlico terms.
-2. Implement both legs of the arbitrage cycle with executable calldata, same-block simulation, and atomic on-chain semantics. A pair of indicative quotes is not an executable arbitrage.
+1. Connect the 1,000-lane selector to the new executable route producer; currently the atomic route path is available directly from the operator console rather than auto-dispatched from every ranked lane.
+2. Expand beyond canonical WETH and the Uniswap→Sushi venue direction only after adding exact token metadata, same-block batch simulation, and route-specific approvals. The current supported path uses provider-simulated legs and an atomic smart-wallet batch.
 3. Connect the selected eligible route to an idempotent execution coordinator. One lane may authorize a single shared execution record; lanes/agents must not independently sign or submit.
 4. Define the smart-account signer authority and deploy the execution worker without exposing private keys. The current browser-wallet integration still requires wallet approval and is not unattended.
 5. Persist transaction hashes, user-operation IDs, receipts, gas paid/sponsored, realized PnL, and failure states.
