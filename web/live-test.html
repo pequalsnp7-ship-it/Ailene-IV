@@ -34,18 +34,38 @@ function txCall(tx,label){
  if(!tx||!tx.to||!tx.data)throw new Error("Uniswap did not return complete "+label+" transaction calldata.");
  return {to:tx.to,data:tx.data,value:tx.value||"0x0"};
 }
-function confirmedStatus(s){
- const v=s?.status;
- return v==="CONFIRMED"||v==="FAILED"||v===200||v===400||v==="200"||v==="400";
+function statusCode(status){
+ if(typeof status==="number"&&Number.isFinite(status))return status;
+ if(typeof status!=="string")return null;
+ const value=status.trim().toUpperCase();
+ if(value==="PENDING")return 100;
+ if(value==="CONFIRMED")return 200;
+ if(value==="FAILED")return 400;
+ if(/^0X[0-9A-F]+$/i.test(value))return Number.parseInt(value,16);
+ if(/^\\d+$/.test(value))return Number(value);
+ return null;
+}
+function terminalStatus(s){
+ const code=statusCode(s?.status);
+ return code===200||code===400;
 }
 function receiptSummary(s){
  const receipts=Array.isArray(s?.receipts)?s.receipts:[];
- return receipts.map(r=>({
-   transactionHash:r.transactionHash||r.transaction_hash||null,
-   status:r.status??null,
-   blockNumber:r.blockNumber??null,
-   explorer:r.transactionHash?"https://etherscan.io/tx/"+r.transactionHash:null
- }));
+ return receipts.map(r=>{
+   const hash=r.transactionHash||r.transaction_hash||r.hash||null;
+   return {
+     transactionHash:hash,
+     status:r.status??null,
+     blockNumber:r.blockNumber??r.block_number??null,
+     explorer:hash?"https://etherscan.io/tx/"+hash:null
+   };
+ });
+}
+function receiptFailed(receipt){
+ const value=receipt?.status;
+ if(value===0||value==="0"||value==="0x0"||value===false)return true;
+ if(typeof value==="string"&&value.toLowerCase()==="failed")return true;
+ return false;
 }
 $("connect").onclick=async()=>{try{
  if(!window.ethereum)throw new Error("MetaMask was not detected. Open this page in a browser with MetaMask enabled.");
@@ -120,12 +140,18 @@ $("submit").onclick=async()=>{try{
  for(let i=0;i<60;i++){
    await new Promise(r=>setTimeout(r,2000));
    const s=await provider.request({method:"wallet_getCallsStatus",params:[callBatchId]});
+   const code=statusCode(s?.status);
    const receipts=receiptSummary(s);
-   show({state:s.status==="CONFIRMED"||s.status===200||s.status==="200"?"CONFIRMED":s.status==="FAILED"||s.status===400||s.status==="400"?"FAILED":"PENDING",
-     batchId:callBatchId,status:s.status,atomic:s.atomic,receipts,
+   const failed=code===400||receipts.some(receiptFailed);
+   const confirmed=code===200&&!failed;
+   show({state:failed?"FAILED":confirmed?"CONFIRMED":"PENDING",
+     batchId:callBatchId,status:s.status,statusCode:code,atomic:s.atomic,receipts,
      transactionLinks:receipts.map(r=>r.explorer).filter(Boolean),
+     receiptVerification:receipts.length?"Receipt data returned by wallet":"Wallet has not returned receipt details yet",
      detail:s});
-   if(confirmedStatus(s))break;
+   if(terminalStatus(s)||failed)break;
+   if(i===59)show({state:"BROADCAST — CONFIRMATION TIMEOUT",batchId:callBatchId,status:s.status,
+     note:"The wallet accepted the batch, but no terminal confirmation arrived within 120 seconds. Do not resubmit; refresh status or inspect the batch in MetaMask."});
  }
 }catch(e){
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
