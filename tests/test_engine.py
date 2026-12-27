@@ -27,12 +27,12 @@ def request() -> OpportunityRequest:
     )
 
 
-def test_net_edge_accounts_for_fees_gas_and_slippage():
+def test_base_uses_fixed_quarter_dollar_gas_allowance_not_request_estimate():
     opportunity = analyze_opportunity(request())
     assert opportunity.gross_spread_bps == Decimal("100.00")
-    assert opportunity.total_cost_bps == Decimal("25.00")
-    assert opportunity.net_edge_bps == Decimal("75.00")
-    assert opportunity.estimated_net_profit_usd == Decimal("0.7500")
+    assert opportunity.total_cost_bps == Decimal("45.00")
+    assert opportunity.net_edge_bps == Decimal("55.00")
+    assert opportunity.estimated_net_profit_usd == Decimal("0.5500")
 
 
 def test_risk_gate_rejects_position_above_limit():
