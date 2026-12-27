@@ -26,7 +26,7 @@ from .live import (
     live_is_configured,
     make_paymaster_proxy_token,
     pimlico_proxy,
-    uniswap_post,
+    UNISWAP_URL,
     validate_address,
     validate_amount_usdc,
     verify_paymaster_proxy_token,
@@ -34,6 +34,39 @@ from .live import (
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
 broker = PaperBroker()
+
+# Shared HTTP/2 keep-alive pool reduces repeated TLS setup on quote refreshes.
+_provider_http: httpx.AsyncClient | None = None
+
+
+def _provider_client() -> httpx.AsyncClient:
+    global _provider_http
+    if _provider_http is None or _provider_http.is_closed:
+        _provider_http = httpx.AsyncClient(
+            timeout=httpx.Timeout(12.0, connect=4.0),
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=20, keepalive_expiry=30.0),
+            http2=True,
+        )
+    return _provider_http
+
+
+async def _uniswap_post_pooled(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+    response = await _provider_client().post(
+        f"{UNISWAP_URL}/{endpoint}",
+        headers={"x-api-key": os.environ["UNISWAP_API_KEY"], "accept": "application/json",
+                 "content-type": "application/json"},
+        json=payload,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+@app.on_event("shutdown")
+async def close_provider_client() -> None:
+    global _provider_http
+    if _provider_http is not None and not _provider_http.is_closed:
+        await _provider_http.aclose()
+    _provider_http = None
 
 # Process-local standby control plane. These slots do not place trades.
 agent_pool: dict[str, Any] = {
@@ -221,7 +254,7 @@ async def live_check_approval(
         "tokenOutChainId": 1,
     }
     try:
-        result = await uniswap_post("check_approval", payload)
+        result = await _uniswap_post_pooled("check_approval", payload)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap approval check failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
@@ -247,14 +280,14 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         headers["x-cg-pro-api-key"] = pro_key
     elif demo_key:
         headers["x-cg-demo-api-key"] = demo_key
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        response = await client.get(
+    client = _provider_client()
+    response = await client.get(
             f"{base}/simple/token_price/ethereum",
             params=params,
-            headers=headers,
-        )
-        response.raise_for_status()
-        data = response.json()
+        headers=headers,
+    )
+    response.raise_for_status()
+    data = response.json()
     usdc = data.get(USDC_MAINNET.lower(), {})
     output = data.get(token_out.lower(), {})
     if not usdc.get("usd") or not output.get("usd"):
@@ -299,8 +332,10 @@ async def live_quote(
     }
     try:
         # Uniswap is the executable venue quote; CoinGecko is the independent USD market reference.
-        result = await uniswap_post("quote", payload)
-        market_reference = await _coingecko_reference_prices(token_out)
+        result, market_reference = await asyncio.gather(
+            _uniswap_post_pooled("quote", payload),
+            _coingecko_reference_prices(token_out),
+        )
         expiry, signature = make_paymaster_proxy_token()
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Live quote provider failed: {exc.response.text[:500]}") from exc
@@ -470,7 +505,7 @@ async def live_swap_build(
     if request.signature is not None:
         payload["signature"] = request.signature
     try:
-        return await uniswap_post("swap", payload)
+        return await _uniswap_post_pooled("swap", payload)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
