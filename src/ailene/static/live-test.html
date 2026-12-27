@@ -324,7 +324,13 @@ async function startMarketTape(){
  }catch(error){if(error.name!=="AbortError"){$("marketStatus").textContent="OFFLINE";$("marketUpdated").textContent=error.message;}}
 }
 
-function qAmount(value){try{return BigInt(String(value||"0"));}catch(_){return 0n;}}\nfunction toUsdcBaseUnits(value){const n=Number(value);if(!Number.isFinite(n)||n<=0||!/^\\d+(?:\\.\\d{1,6})?$/.test(String(value)))throw new Error("USDC amount must be positive with at most six decimals.");return (BigInt(String(value).split(".")[0])*1000000n+BigInt((String(value).split(".")[1]||"").padEnd(6,"0"))).toString();}\nasync function refreshServerStatus(){
+function qAmount(value){try{return BigInt(String(value||"0"));}catch(_){return 0n;}}
+function toUsdcBaseUnits(value){
+ const raw=String(value).trim();
+ if(!/^\d+(?:\.\d{1,6})?$/.test(raw))throw new Error("USDC amount must be positive with at most six decimals.");
+ const parts=raw.split(".");
+ return (BigInt(parts[0])*1000000n+BigInt((parts[1]||"").padEnd(6,"0"))).toString();
+}
  try{
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
