@@ -21,7 +21,7 @@ from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_rout
 from .models import OpportunityRequest, TraderProfile
 from .paper import PaperBroker
 from .risk import RiskLimits, evaluate
-from .rpc_providers import probe_rpc_providers
+from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
     WETH_MAINNET,
@@ -452,6 +452,26 @@ async def rpc_provider_status(network: str = Query(default="base")):
         return await probe_rpc_providers(network)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/rpc/block")
+async def rpc_latest_block(network: str = Query(default="base")):
+    """Fetch latest block through the ordered RPC read-failover chain."""
+    network = network.lower().strip()
+    try:
+        result = await rpc_read(network, "eth_blockNumber")
+        return {
+            "network": network,
+            "chain_id": 8453 if network == "base" else 1,
+            "provider": result["provider"],
+            "block_number": int(result["result"], 16),
+            "failovers": result["failovers"],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/api/dex/compare-quotes")
