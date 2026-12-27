@@ -324,6 +324,7 @@ async def live_quote(
 @app.post("/api/market/stream")
 async def market_stream(
     request: LiveSwapRequest,
+    http_request: Request,
     authorization: str | None = Header(default=None),
 ):
     """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
@@ -332,7 +333,7 @@ async def market_stream(
 
     async def events():
         while True:
-            if await request_is_disconnected():
+            if await http_request.is_disconnected():
                 break
             try:
                 payload = {
@@ -364,9 +365,6 @@ async def market_stream(
                     "message": str(exc)[:300],
                 }) + "\\n\\n"
             await asyncio.sleep(8)
-
-    async def request_is_disconnected() -> bool:
-        return await request.is_disconnected()
 
     return StreamingResponse(
         events(),
