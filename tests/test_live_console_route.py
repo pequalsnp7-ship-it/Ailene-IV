@@ -135,6 +135,7 @@ def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison():
     assert 'id="quoteAmount"' in page
     assert 'id="compareQuotes"' in page
     assert "cbBTC" in page and "AERO" in page and "WETH" in page and "USDC" in page
+    assert "PancakeSwap" in page and "pairWethFai" in page and "pairWethOvpp" in page
     assert "/api/dex/compare-quotes" in page
     assert "wallet_sendCalls" not in page[page.index("async function compareBaseQuotes"):page.index('let provider, wallet')]
     assert 'id="dexVenueFilter"' in page
@@ -162,9 +163,12 @@ def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configu
 
     class FakeClient:
         async def get(self, url, params=None, headers=None):
-            assert url.endswith("/quote/v7/8453")
-            assert params["tokenIn"] == api.USDC_BASE
-            return FakeResponse({"status": "Success", "assumedAmountOut": "40000000000000000"})
+            if url.endswith("/quote/v7/8453"):
+                assert params["tokenIn"] == api.USDC_BASE
+                return FakeResponse({"status": "Success", "assumedAmountOut": "40000000000000000"})
+            assert url == "https://router.pancakeswap.finance/v0/quote"
+            assert params["tokenInChainId"] == 8453 and params["type"] == "exactIn"
+            return FakeResponse({"trade": {"outputAmount": "42000000000000000"}})
 
         async def post(self, url, headers=None, json=None):
             assert url == api.UNISWAP_URL + "/quote"
@@ -188,11 +192,13 @@ def test_read_only_dex_quote_comparison_does_not_require_live_or_pimlico_configu
     assert payload["quote_only"] is True
     assert payload["transaction_submitted"] is False
     assert payload["quote_timestamp"]
-    assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap Trading API", "Aerodrome Swap API"]
+    assert [item["provider"] for item in payload["quotes"]] == ["Sushi API v7", "Uniswap V3/V4 Trading API", "Aerodrome Swap API", "PancakeSwap Smart Router"]
     assert payload["quotes"][0]["available"] is True
     assert payload["quotes"][1]["available"] is True
     assert payload["quotes"][2]["available"] is False
     assert "AERODROME_QUOTE_API_URL" in payload["quotes"][2]["reason"]
+    assert payload["quotes"][3]["available"] is True
+    assert payload["quotes"][3]["quote"]["trade"]["outputAmount"] == "42000000000000000"
     assert payload["quotes"][0]["quote"]["assumedAmountOut"] == "40000000000000000"
     assert payload["quotes"][1]["quote"]["quote"]["output"]["amount"] == "41000000000000000"
 
@@ -213,13 +219,15 @@ def test_aerodrome_quote_uses_base_units_and_optional_configured_endpoint(monkey
 
     class FakeClient:
         async def get(self, url, params=None, headers=None):
-            if url.endswith("/quote"):
+            if url == "https://quicknode.example/addon/1051/v1/quote":
                 assert params["quotetarget"] == "base"
                 assert params["from_token"] == api.USDC_BASE
                 assert params["to_token"] == "0x940181a94A35A4569E4529A3CDfB74e38FD98631"
                 assert params["amount"] == "2"
                 assert params["slippage"] == "0.005"
                 return FakeResponse()
+            if url == "https://router.pancakeswap.finance/v0/quote":
+                return FakeResponse({"trade": {"outputAmount": "900000"}})
             assert url.endswith("/quote/v7/8453")
             return FakeResponse()
 
