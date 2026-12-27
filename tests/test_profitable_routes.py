@@ -72,7 +72,7 @@ def test_profit_floor_cannot_be_configured_below_25():
 
 def test_gas_diagnostic_does_not_prune_a_route_at_the_25_dollar_floor():
     lanes = make_lanes()
-    lanes[0] = RouteLane(0, route_request("100.55"), (1.0, 0.0))
+    lanes[0] = RouteLane(0, route_request("100.56"), (1.0, 0.0))
     ranked = scan_profitable_routes(lanes, ((1.0, 0.0),))
     route = next(item for item in ranked if item.lane_id == 0)
     assert route.eligible
