@@ -415,7 +415,7 @@ async def rpc_latest_block(network: str = Query(default="base")):
 
 @app.post("/api/dex/compare-quotes")
 async def compare_dex_quotes(request: DexQuoteCompareRequest):
-    """Compare Sushi and Uniswap exact-input quotes; this endpoint never submits a swap."""
+    """Compare read-only Sushi and Uniswap exact-input quotes; no live-trading or Pimlico configuration is needed."""
     if request.chain_id not in {1, 8453}:
         raise HTTPException(status_code=422, detail="Only Ethereum Mainnet (1) and Base (8453) are supported.")
     address_pattern = r"0x[a-fA-F0-9]{40}"
@@ -459,7 +459,20 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
             "slippageTolerance": request.max_slippage * 100,
             "routingPreference": "BEST_PRICE",
         }
-        return await uniswap_post("quote", payload)
+        # Quote comparison is read-only. It needs the Uniswap quote key, but
+        # must not be gated by LIVE_TRADING_ENABLED, operator auth, or Pimlico:
+        # those controls apply to transaction preparation/submission, not market discovery.
+        response = await _provider_client().post(
+            f"{UNISWAP_URL}/quote",
+            headers={
+                "x-api-key": os.environ["UNISWAP_API_KEY"],
+                "accept": "application/json",
+                "content-type": "application/json",
+            },
+            json=payload,
+        )
+        response.raise_for_status()
+        return response.json()
 
     async def capture(name, operation):
         try:
@@ -478,7 +491,7 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         "quote_only": True,
         "transaction_submitted": False,
         "quotes": [sushi, uniswap],
-        "note": "Quotes are estimates, not executable guarantees. Refresh and simulate both legs at the same block before M-311 profit evaluation.",
+        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap requires UNISWAP_API_KEY and a swapper address; Sushi can quote without a wallet. Refresh and simulate both legs at the same block before M-311 profit evaluation.",
     }
 
 
