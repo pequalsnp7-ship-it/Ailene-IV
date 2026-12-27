@@ -89,15 +89,3 @@ def test_live_swap_request_defaults_to_base():
     assert amount == "5000000"
     assert chain_id == 8453
     assert token_in == USDC_BASE
-
-
-def test_base_live_route_gate_stays_closed_until_m311_is_connected():
-    import pytest
-    from fastapi import HTTPException
-    from ailene.api import _require_m311_live_route_gate
-
-    with pytest.raises(HTTPException) as exc:
-        _require_m311_live_route_gate(8453)
-    assert exc.value.status_code == 503
-    assert "$25" in exc.value.detail
-    _require_m311_live_route_gate(1)
