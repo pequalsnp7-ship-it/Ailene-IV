@@ -31,8 +31,8 @@ def test_live_status_reports_missing_configuration_without_exposing_values(monke
     assert "LIVE_TRADING_ENABLED=true" in payload["missing_configuration"]
     assert "LIVE_OPERATOR_TOKEN (32+ characters)" in payload["missing_configuration"]
     assert "UNISWAP_API_KEY" in payload["missing_configuration"]
-    assert "PIMLICO_API_KEY" in payload["missing_configuration"]
-    assert "PIMLICO_SPONSORSHIP_POLICY_ID" in payload["missing_configuration"]
+    assert "PIMLICO_RPC_URL or PIMLICO_API_KEY" in payload["missing_configuration"]
+    assert "PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)" in payload["missing_configuration"]
     assert "secret" not in str(payload).lower()
 
 
