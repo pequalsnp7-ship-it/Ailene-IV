@@ -158,6 +158,18 @@ class LiveSwapBuildRequest(BaseModel):
     signature: str | None = None
 
 
+def _require_m311_live_route_gate(chain_id: int) -> None:
+    if chain_id == 8453:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Base live execution is locked until the M-311 1,000-lane cross-DEX "
+                "verifier is connected to this wallet flow and confirms at least $25 "
+                "projected net profit after venue fees and slippage. No swap was prepared."
+            ),
+        )
+
+
 def _operator(authorization: str | None, chain_id: int = 1) -> None:
     try:
         authorize_operator(authorization, chain_id)
@@ -185,7 +197,7 @@ def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    return {"status": "ok", "mode": "paper", "live_trading_enabled": live_is_configured(8453), "live_chain": "Base"}
+    return {"status": "ok", "mode": "paper", "live_trading_enabled": False, "live_chain": "Base", "live_route_gate_ready": False}
 
 
 @app.get("/", include_in_schema=False)
@@ -293,6 +305,11 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         "operator_token_required": True,
         "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
         "sponsorship_policy_id": pimlico_policy_id(chain_id) or None,
+        "execution_gate_ready": False,
+        "execution_gate_blocker": (
+            "M-311 1,000-lane cross-DEX verification is not yet connected to the live wallet flow; "
+            "the $25 projected net-profit floor cannot yet be verified."
+        ) if chain_id == 8453 else None,
     }
 
 
@@ -301,6 +318,7 @@ async def live_check_approval(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
+    _require_m311_live_route_gate(request.chain_id)
     _operator(authorization, request.chain_id)
     wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
@@ -416,6 +434,7 @@ async def market_stream(
     authorization: str | None = Header(default=None),
 ):
     """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
+    _require_m311_live_route_gate(request.chain_id)
     _operator(authorization, request.chain_id)
     wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
 
@@ -800,6 +819,7 @@ async def live_swap_build(
 ):
     _operator(authorization)
     quote_chain = int(request.quote.get("chainId") or request.quote.get("input", {}).get("token", {}).get("chainId") or 8453)
+    _require_m311_live_route_gate(quote_chain)
     if quote_chain not in (1, 8453):
         raise HTTPException(status_code=422, detail="Only Ethereum Mainnet and Base quotes are accepted.")
     _operator(authorization, quote_chain)
