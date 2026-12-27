@@ -211,6 +211,7 @@ $("connect").onclick=async()=>{try{
  show("Wallet connected. No transaction has been sent.");
 }catch(e){show(e.message)}};
 $("quote").onclick=async()=>{try{
+ window.__ailenePreparedCalls=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
  $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
  if(!address)throw new Error("Connect MetaMask first.");
  const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
