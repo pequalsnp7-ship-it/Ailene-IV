@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AILENE IV — Live test console</title>
+<title>AILENE IV — New York Trading Floor</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#05070b;--panel:#0c1119;--line:#1c2a3a;--muted:#7e91a8;--text:#eef4fc;--cyan:#65e4ff;--green:#73f0b0;--red:#ff6d7a;--amber:#ffc66d;font:15px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text)}
@@ -45,19 +45,68 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d14;padding:12px;
 .agent-box{margin:22px 0;padding:16px;border:1px solid #34465b;border-radius:10px;background:#080e16}
 #result{max-height:310px;overflow:auto;font-size:11px}
 @media(max-width:800px){body{padding:18px 14px 45px}.hero,.grid{grid-template-columns:1fr}.hero-aside{border-left:0;border-top:1px solid #284056;padding:15px 0 0}.ticker-grid{grid-template-columns:1fr 1fr}.topbar{margin-bottom:25px}}
+
+/* Trading-floor redesign */
+:root{--bg:#10100e;--panel:#191916;--line:#39372f;--muted:#aaa38f;--text:#f3efe3;--cyan:#d6b66c;--green:#75c79a;--red:#e47b70;--amber:#e9bd72}
+body{max-width:1600px;padding:0 30px 72px;background:#11110f;color:var(--text);font-family:Georgia,'Times New Roman',serif}
+.topbar{padding:22px 0 17px;margin-bottom:25px;border-color:#494538}
+.brand{font:700 13px Arial,sans-serif;letter-spacing:.3em;color:#d8b86e}
+.topbar .mono,.hero-aside,.eyebrow,.panel .mono,.metric .name,.metric .sub,.news-meta{font-family:Arial,sans-serif}
+.status-pill{color:#8fd0a7;border-color:#3b644c}
+.hero{grid-template-columns:1.25fr .75fr;gap:28px;align-items:stretch;margin:0 0 20px}
+.hero>div:first-child{padding:34px 0}
+.hero h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.045em;line-height:1.02;font-size:clamp(2.5rem,5vw,5rem)}
+.hero .eyebrow{color:#d8b86e;letter-spacing:.18em}
+.hero-copy{font:16px/1.65 Georgia,serif;color:#c4bdad}
+.hero-aside{border:0;padding:0;min-height:280px;border-radius:3px;overflow:hidden;background:linear-gradient(90deg,#15130d33,#15130d00),url('https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400') center 42%/cover;display:flex;flex-direction:column;justify-content:flex-end;padding:20px;color:#fff;text-shadow:0 2px 8px #000;font-size:11px;line-height:1.6}
+.hero-aside strong{font:700 18px Georgia,serif;color:#fff}
+.panel{background:#191916;border:1px solid #3a382f;border-radius:3px;box-shadow:none}
+h2{font:700 12px Arial,sans-serif;letter-spacing:.15em;color:#d8cba9}
+.metric{background:#12120f;border:1px solid #39372f;border-radius:2px}
+.metric .value{font-family:Georgia,serif;font-weight:500}
+button{border-radius:2px;background:#d5b66f;color:#1b170d;border-color:#9d8148}
+input{border-radius:2px}
+.console-inner{background:#191916}
+#marketFloor{margin:20px 0 24px}
+.floor-title{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:0 0 12px}
+.floor-title h2{font:500 clamp(22px,3vw,34px) Georgia,serif;letter-spacing:-.02em;text-transform:none;color:#f0e8d5;margin:0}
+.floor-title p{font:11px Arial,sans-serif;color:#a99e86;margin:0}
+.tv-wrap{background:#191916;border:1px solid #39372f;padding:8px 10px;margin:12px 0 16px;min-height:76px}
+.floor-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.floor-card{position:relative;min-height:235px;overflow:hidden;background:#252219;border:1px solid #3c382e}
+.floor-card img{width:100%;height:100%;min-height:235px;object-fit:cover;display:block;filter:sepia(.16) contrast(1.03)}
+.floor-card:after{content:'';position:absolute;inset:35% 0 0;background:linear-gradient(transparent,#0b0a08d9)}
+.floor-caption{position:absolute;z-index:1;left:18px;right:18px;bottom:16px;color:white}
+.floor-caption strong{font:500 23px Georgia,serif;display:block}
+.floor-caption span{font:10px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#e1c98f}
+.photo-credit{font:10px Arial,sans-serif;color:#89816e;margin:7px 0 0}
+#marketStatus{color:#91c8a4}
+@media(max-width:800px){body{padding:0 14px 44px}.hero{grid-template-columns:1fr}.hero>div:first-child{padding:22px 0 0}.hero-aside{min-height:190px}.floor-grid{grid-template-columns:1fr}.floor-card{min-height:190px}.floor-card img{min-height:190px}.floor-title{align-items:start;flex-direction:column}}
+
 </style>
 </head>
 <body>
-<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">AUTONOMOUS MARKET INTELLIGENCE</div></div><div class="status-pill"><span class="live-dot"></span>LIVE DATA FEEDS</div></header>
-<section class="hero"><div><div class="eyebrow">MARKET OPERATIONS / ETHEREUM MAINNET</div><h1>AILENE IV — Ethereum live test</h1><p class="hero-copy">From orbit to the trading floor.</p><p class="hero-copy">A real-time command view for digital asset markets. CoinGecko reference pricing. Uniswap executable quotes. Breaking crypto headlines. Strategy internals are not exposed in the public dashboard.</p></div><div class="hero-aside"><strong>MARKET INTELLIGENCE</strong>LIVE PRICE REFERENCE · ROUTE QUOTES<br>BREAKING NEWS · LOW-LATENCY UPDATES<br><span style="color:#65e4ff">PRIVATE BY DESIGN</span></div></section>
+<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">NEW YORK · MARKETS · COMMODITIES · EQUITIES</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
+<section class="hero"><div><div class="eyebrow">THE NEW YORK MARKET DESK · EST. IN THE OPEN-OUTCRY TRADITION</div><h1>Where the markets meet the floor.</h1><p class="hero-copy">A live market room for the S&P 500, energy, precious metals and leading equities — with the character of the old New York trading floors.</p><p class="hero-copy">Quotes are supplied by the embedded market-data provider. Exchange real-time entitlements vary; delayed data is not represented as real-time.</p></div><div class="hero-aside"><strong>THE FLOOR NEVER SLEEPS</strong>NEW YORK STOCK EXCHANGE · COMMODITIES<br>OIL · GOLD · S&P 500 · EQUITIES<br><span>HISTORIC FLOOR PHOTOGRAPHY</span></div></section>
+
+<section id="marketFloor">
+ <div class="floor-title"><h2>The market board</h2><p>Streaming quote board · provider timestamps and exchange entitlements apply</p></div>
+ <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
+ <div class="floor-grid">
+  <article class="floor-card"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400" alt="New York Stock Exchange brokers on the trading floor, 1963" loading="lazy"><div class="floor-caption"><span>Wall Street · 26 September 1963</span><strong>The stock exchange floor</strong></div></article>
+  <article class="floor-card"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/Steve_Rothman_visits_the_New_York_Mercantile_Exchange.jpg?width=1200" alt="New York Mercantile Exchange floor, 2005" loading="lazy"><div class="floor-caption"><span>New York Mercantile Exchange · 20 June 2005</span><strong>The commodities trading floor</strong></div></article>
+ </div>
+ <p class="photo-credit">Historical photographs: Thomas J. O’Halloran / U.S. News & World Report Collection, Library of Congress (public domain); Office of Congressman Steve Rothman / U.S. Congress (public domain). <a href="https://commons.wikimedia.org/wiki/File:NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg" target="_blank" rel="noopener">NYSE image details</a> · <a href="https://commons.wikimedia.org/wiki/File:Steve_Rothman_visits_the_New_York_Mercantile_Exchange.jpg" target="_blank" rel="noopener">NYMEX image details</a>.</p>
+</section>
+
 <section class="grid">
- <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Live market tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
+ <div class="panel"><div class="panel-head"><h2><span class="live-dot"></span>Digital-asset execution tape</h2><span id="marketStatus" class="mono">CONNECTING</span></div>
  <div class="ticker-grid">
   <div class="metric"><div class="name">ETH / USD · COINGECKO</div><div id="ethPrice" class="value">—</div><div id="ethChange" class="sub">Awaiting reference feed</div></div>
   <div class="metric"><div class="name">USDC / USD · COINGECKO</div><div id="usdcPrice" class="value">—</div><div class="sub">USD reference</div></div>
   <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
  </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
- <div class="panel"><div class="panel-head"><h2>Breaking crypto wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
+ <div class="panel"><div class="panel-head"><h2>Market news wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
 </section>
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
