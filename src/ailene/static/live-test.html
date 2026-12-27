@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AILENE IV — New York Trading Floor</title>
+<title>AILENE IV — Mission Control</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#05070b;--panel:#0c1119;--line:#1c2a3a;--muted:#7e91a8;--text:#eef4fc;--cyan:#65e4ff;--green:#73f0b0;--red:#ff6d7a;--amber:#ffc66d;font:15px Manrope,system-ui,sans-serif;background:var(--bg);color:var(--text)}
@@ -86,6 +86,11 @@ input{border-radius:2px}
 
 #publicDexDesk table th,#publicDexDesk table td{border-bottom:1px solid #39372f;padding:10px 8px;text-align:left;white-space:nowrap}#publicDexDesk table tbody tr:hover{background:#242219}#publicDexDesk button{margin:0}
 
+/* Mission-control polish */
+.hero-aside{position:relative;background:radial-gradient(circle at 72% 28%,#42b8ef55 0 2px,transparent 3px),radial-gradient(ellipse at 72% 28%,#174e75 0,transparent 42%),linear-gradient(145deg,#081729,#030812 68%);border:1px solid #24506f}
+.hero-aside:before{content:'';position:absolute;inset:18px;border:1px solid #2d6a8c55;border-radius:50%;background:repeating-radial-gradient(circle at 72% 28%,transparent 0 34px,#57cfff18 35px 36px,transparent 37px 70px);pointer-events:none}
+.hero-aside strong,.hero-aside span{position:relative;z-index:1}
+.floor-title h2{font-family:Manrope,Arial,sans-serif;font-size:20px;font-weight:700;letter-spacing:-.03em}
 /* AILENE mission-control visual system */
 :root{--bg:#050912;--panel:#0b1422;--line:#1a3550;--muted:#8da7bd;--text:#e8f3ff;--cyan:#68d8ff;--green:#6ef0b5;--amber:#ffca78}
 body{max-width:1720px;padding:18px 30px 80px;background:radial-gradient(ellipse at 50% -25%,#173a59 0,transparent 48%),linear-gradient(180deg,#07111f 0%,#03070e 72%);font-family:Manrope,Arial,sans-serif;color:var(--text)}
@@ -106,11 +111,11 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 </style>
 </head>
 <body>
-<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">NEW YORK · MARKETS · COMMODITIES · EQUITIES</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
-<section class="hero"><div><div class="eyebrow">THE NEW YORK MARKET DESK · EST. IN THE OPEN-OUTCRY TRADITION</div><h1>Where the markets meet the floor.</h1><p class="hero-copy">A live market room for the S&P 500, energy, precious metals and leading equities — with the character of the old New York trading floors.</p><p class="hero-copy">Quotes are supplied by the embedded market-data provider. Exchange real-time entitlements vary; delayed data is not represented as real-time.</p></div><div class="hero-aside"><strong>THE FLOOR NEVER SLEEPS</strong>NEW YORK STOCK EXCHANGE · COMMODITIES<br>OIL · GOLD · S&P 500 · EQUITIES<br><span>HISTORIC FLOOR PHOTOGRAPHY</span></div></section>
+<header class="topbar"><div><div class="brand">A I L E N E&nbsp; / &nbsp;IV</div><div class="mono" style="margin-top:7px">BASE MAINNET · CROSS-DEX · M-311 ROUTING</div></div><div class="status-pill"><span class="live-dot"></span>MARKET DESK</div></header>
+<section class="hero"><div><div class="eyebrow">ASHLYNN NSIS · M-311 AUTONOMOUS PROOF ENGINE</div><h1>Mission control<br>for live liquidity.</h1><p class="hero-copy">Base-chain cross-DEX intelligence, live route telemetry and independently verifiable execution receipts. Market discovery is separated from executable quotes; only confirmed wallet receipts enter the archive.</p><p class="hero-copy">WETH · cbBTC · AERO · USDC · DEX-native assets · Uniswap · Aerodrome · Sushi</p></div><div class="hero-aside"><strong>AILENE IV / FLIGHT SYSTEMS</strong>BASE MAINNET · CHAIN 8453<br>LIVE FEEDS · ROUTE CONTROL · RECEIPT ARCHIVE<br><span>M-311 · CHANNEL 37 · MISSION STATUS</span></div></section>
 
 <section id="marketFloor">
- <div class="floor-title"><h2>The trading floors · open outcry</h2><p>Archival floor scenes · New York and U.S. futures markets</p></div>
+ <div class="floor-title"><h2>Market archive · historical trading floors</h2><p>Historical reference material beneath the live market board</p></div>
  <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
  <div class="floor-grid">
   <article class="floor-card"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg?width=1400" alt="New York Stock Exchange brokers on the trading floor, 1963" loading="lazy"><div class="floor-caption"><span>New York Stock Exchange · 1963</span><strong>Wall Street specialists & brokers</strong></div></article>
@@ -123,7 +128,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 
 
 <section class="panel" id="publicDexDesk" style="margin:20px 0">
- <div class="panel-head"><h2><span class="live-dot"></span>Public DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
+ <div class="panel-head"><h2><span class="live-dot"></span>Base cross-DEX market board</h2><span class="mono" id="publicDexStamp">PUBLIC DATA · NO WALLET</span></div>
  <p class="small">Keyless public pool information and historical candles. Read-only: no wallet connection, operator token, or private exchange credentials required. Provider data is cached and is not a tick-by-tick execution quote.</p>
  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0">
   <label for="dexNetwork" style="margin:0">Network</label>
@@ -133,14 +138,14 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <button type="button" id="dexRefresh">Refresh public pools</button>
  </div>
  <div style="overflow:auto"><table id="dexPoolTable" style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:620px">
-  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>HISTORY</th></tr></thead>
+  <thead><tr style="color:#d8cba9;text-align:left"><th style="padding:10px">POOL</th><th>PRICE USD</th><th>LIQUIDITY</th><th>24H VOLUME</th><th>1H CHANGE</th><th>CHART</th></tr></thead>
   <tbody id="dexPoolRows"><tr><td colspan="6" class="small" style="padding:12px">Loading public pools…</td></tr></tbody>
  </table></div>
  <div id="dexHistoryPanel" style="margin-top:18px;display:none">
   <div class="panel-head"><h2 id="dexHistoryTitle">Pool history</h2><span class="mono">OHLCV · USD</span></div>
   <div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font:12px Arial,sans-serif;min-width:520px"><thead><tr style="text-align:left;color:#d8cba9"><th>TIME</th><th>OPEN</th><th>HIGH</th><th>LOW</th><th>CLOSE</th><th>VOLUME</th></tr></thead><tbody id="dexHistoryRows"></tbody></table></div>
  </div>
- <p class="photo-credit">Public data source: <a href="https://www.geckoterminal.com/" target="_blank" rel="noopener">GeckoTerminal</a> · keyless public API · provider cache and rate limits apply.</p>
+ <p class="photo-credit">Pool discovery: <a href="https://dexscreener.com/" target="_blank" rel="noopener">DexScreener</a> · multi-token Base pool discovery. Chart links open the pair source. Indicative prices are not executable quotes.</p>
 </section>
 
 <section class="grid">
@@ -196,8 +201,8 @@ async function loadPublicDexPools(){
    const tr=document.createElement("tr");
    const cells=[pool.name||pool.address,pool.base_token_price_usd?money(Number(pool.base_token_price_usd)):"—",pool.reserve_in_usd?money(Number(pool.reserve_in_usd)):"—",pool.volume_usd?.h24?money(Number(pool.volume_usd.h24)):"—",pool.price_change_percentage?.h1!=null?Number(pool.price_change_percentage.h1).toFixed(2)+"%":"—"];
    for(const value of cells){const td=document.createElement("td");td.textContent=value;tr.append(td);}
-   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="View candles";
-   button.onclick=()=>loadPublicDexHistory(network,pool.address,pool.name||pool.address);action.append(button);tr.append(action);rows.append(tr);
+   const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Open chart";
+   button.onclick=()=>{if(pool.dex_url)window.open(pool.dex_url,"_blank","noopener");else loadPublicDexHistory(network,pool.address,pool.name||pool.address);};action.append(button);tr.append(action);rows.append(tr);
   }
   if(!rows.children.length)rows.innerHTML='<tr><td colspan="6" class="small" style="padding:12px">No pools returned for this network.</td></tr>';
   stamp.textContent="PUBLIC · "+network.toUpperCase()+" · "+new Date(packet.data_timestamp).toLocaleTimeString();
