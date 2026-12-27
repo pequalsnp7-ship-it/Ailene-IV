@@ -376,17 +376,55 @@ function receiptFailed(receipt){
  if(typeof value==="string"&&value.toLowerCase()==="failed")return true;
  return false;
 }
+async function connectedProviders(){
+ const candidates=Array.isArray(window.ethereum?.providers)?window.ethereum.providers:[window.ethereum].filter(Boolean);
+ const unique=[...new Set(candidates)];
+ const connected=[];
+ for(const candidate of unique){
+  try{
+   const accounts=await candidate.request({method:"eth_accounts"});
+   if(!Array.isArray(accounts)||!accounts.length)continue;
+   const caps=await candidate.request({method:"wallet_getCapabilities",params:[accounts[0],["0x2105"]]});
+   const base=caps?.["0x2105"]||{};
+   const atomic=base.atomic?.status==="supported"||base.atomic?.status==="ready";
+   const sponsored=base.paymasterService?.supported===true;
+   if(atomic&&sponsored)return {provider:candidate,address:accounts[0],caps,compatible:true};
+   connected.push({provider:candidate,address:accounts[0],caps,compatible:false});
+  }catch(_){}
+ }
+ return connected[0]||null;
+}
 $("connect").onclick=async()=>{try{
- if(!window.ethereum)throw new Error("MetaMask was not detected. Open this page in a browser with MetaMask enabled.");
- provider=window.ethereum;wallet=createWalletClient({transport:custom(provider)});
- [address]=await wallet.requestAddresses();
- const chainId=await wallet.getChainId();
- if(chainId!==8453){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(_){throw new Error("Switch MetaMask to Base (chain ID 8453) in MetaMask.");}}const activeChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);if(activeChain!==8453)throw new Error("MetaMask is not connected to Base (8453).");
+ if(!window.ethereum)throw new Error("No injected EVM wallet was detected. Open this console in a browser with a compatible wallet.");
+ let selected=await connectedProviders();
+ if(!selected){
+  const candidates=Array.isArray(window.ethereum?.providers)?window.ethereum.providers:[window.ethereum];
+  const candidate=candidates[0];
+  if(!candidate)throw new Error("No injected EVM wallet provider was found.");
+  const accounts=await candidate.request({method:"eth_requestAccounts"});
+  if(!Array.isArray(accounts)||!accounts.length)throw new Error("Wallet connection returned no account.");
+  const caps=await candidate.request({method:"wallet_getCapabilities",params:[accounts[0],["0x2105"]]});
+  selected={provider:candidate,address:accounts[0],caps,compatible:false};
+ }
+ provider=selected.provider;address=selected.address;wallet=createWalletClient({transport:custom(provider)});
+ const chainId=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
+ if(chainId!==8453){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(_){throw new Error("Switch the selected wallet to Base (chain ID 8453).");}}
+ const activeChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
+ if(activeChain!==8453)throw new Error("The selected wallet is not connected to Base (8453).");
+ const base=selected.caps?.["0x2105"]||{};
+ const atomic=base.atomic?.status==="supported"||base.atomic?.status==="ready";
+ const sponsored=base.paymasterService?.supported===true;
  $("wallet").textContent="Connected: "+address+" · Base";
- $("quote").disabled=false;
- startMarketTape();
- show("Wallet connected. No transaction has been sent.");
-}catch(e){show(e.message)}};
+ if(!atomic||!sponsored){
+  $("quote").disabled=true;
+  const reason=!atomic?"atomic wallet_sendCalls support":"ERC-7677 paymasterService support";
+  show({state:"WALLET NOT SPONSORING — NO TRADE ENABLED",wallet:address,chain:"Base",missing:reason,
+   instruction:"Connect a smart-wallet provider that reports both atomic support and paymasterService.supported=true on Base. MetaMask's documented capability API currently exposes atomic support only. No unsponsored fallback will be used; no transaction has been sent."});
+  return;
+ }
+ $("quote").disabled=false;startMarketTape();
+ show({state:"SPONSORED WALLET READY",wallet:address,chain:"Base",atomic:true,paymasterService:true,note:"No transaction has been sent."});
+}catch(e){$("quote").disabled=true;show(e.message)}};
 $("quote").onclick=async()=>{try{
  window.__ailenePreparedCalls=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
  $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
