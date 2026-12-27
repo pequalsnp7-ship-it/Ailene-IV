@@ -462,8 +462,10 @@ $("quote").onclick=async()=>{try{
  if(firstMinimum<=0n)throw new Error("Uniswap did not provide a positive minimum WETH output.");
  const firstGas=String(swapData.gasFee||quoteData.swapGasFee||"");
  if(!/^\d+$/.test(firstGas)||BigInt(firstGas)<=0n)throw new Error("Uniswap did not provide a live first-leg gas estimate.");
+ if(approvalData&&(!check.gasFee||BigInt(String(check.gasFee))<=0n))throw new Error("Uniswap did not provide a live USDC approval gas estimate.");
+ if(cancelData&&(!check.cancelGasFee||BigInt(String(check.cancelGasFee))<=0n))throw new Error("Uniswap did not provide a live USDC allowance-reset gas estimate.");
  const approvalGas=(approvalData||cancelData)
-   ? (BigInt(String(check.gasFee||"0"))+BigInt(String(check.cancelGasFee||"0"))).toString()
+   ? (BigInt(String(approvalData?check.gasFee:"0"))+BigInt(String(cancelData?check.cancelGasFee:"0"))).toString()
    : "0";
  const secondLeg=await api("/api/live/arbitrage/second-leg",{
    wallet_address:address,chain_id:8453,token_in:tokenOut,
