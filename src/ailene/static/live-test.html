@@ -17,7 +17,7 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <h1>AILENE IV — Ethereum live test</h1>
 <p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico sponsorship is used only when the connected wallet explicitly reports EIP-7677 paymasterService support. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
-<label>AILENE operator token (from server environment)</label><input id="operator" type="password" autocomplete="off" placeholder="LIVE_OPERATOR_TOKEN">
+<label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label>Output token address (Ethereum mainnet)</label><input id="tokenOut" value="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2">
 <button id="connect">Connect MetaMask</button><button id="quote" disabled>Get live quote</button><button id="submit" disabled>Review and broadcast</button>
@@ -30,6 +30,20 @@ let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, 
 let broadcastRequested=false;
 const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
 const show=x=>$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);
+async function refreshServerStatus(){
+ try{
+  const response=await fetch("/api/live/status",{cache:"no-store"});
+  const status=await response.json();
+  if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
+  if(!status.configured){
+   show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",missingConfiguration:status.missing_configuration,
+    instruction:"Add these exact environment variables to the ailene-iv-live-console Render service, redeploy, then paste the LIVE_OPERATOR_TOKEN value into this page. Secret values are never displayed here."});
+  }else{
+   show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",chain:status.chain,
+    instruction:"Connect MetaMask, paste the matching operator token, and request a fresh quote. No trade has been sent."});
+  }
+ }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
+}
 function txCall(tx,label){
  if(!tx||!tx.to||!tx.data)throw new Error("Uniswap did not return complete "+label+" transaction calldata.");
  return {to:tx.to,data:tx.data,value:tx.value||"0x0"};
@@ -157,4 +171,5 @@ $("submit").onclick=async()=>{try{
  show({state:broadcastRequested?"BROADCAST REQUESTED — STATUS NOT VERIFIED":"NOT BROADCAST",error:e.message,
    batchId:callBatchId,note:broadcastRequested?"Do not resubmit until wallet status is checked.":"No successful wallet submission was recorded."});
 }finally{$("submit").disabled=broadcastRequested||!window.__ailenePreparedCalls?.length}};
+refreshServerStatus();
 </script></body></html>
