@@ -444,10 +444,53 @@ async def _geckoterminal_get(path: str, params: dict[str, Any] | None = None) ->
     response = await _provider_client().get(
         f"{GECKOTERMINAL_URL}/{path.lstrip('/')}",
         params=params or {},
-        headers={"accept": "application/json;version=20230203"},
+        headers={"accept": "application/json;version=20230302"},
     )
     response.raise_for_status()
     return response.json()
+
+
+async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
+    """Keyless fallback for pool discovery when GeckoTerminal is throttled/unavailable."""
+    chain_ids = {
+        "eth": "ethereum", "base": "base", "arbitrum": "arbitrum",
+        "optimism": "optimism", "polygon_pos": "polygon", "bsc": "bsc",
+    }
+    response = await _provider_client().get(
+        "https://api.dexscreener.com/latest/dex/search",
+        params={"q": "USDC"},
+        headers={"accept": "application/json"},
+    )
+    response.raise_for_status()
+    pairs = response.json().get("pairs") or []
+    selected = [
+        pair for pair in pairs
+        if pair.get("chainId") == chain_ids[network] and pair.get("pairAddress")
+    ]
+    selected.sort(
+        key=lambda pair: float((pair.get("liquidity") or {}).get("usd") or 0),
+        reverse=True,
+    )
+    pools = []
+    for pair in selected[:30]:
+        base = pair.get("baseToken") or {}
+        quote = pair.get("quoteToken") or {}
+        volume = pair.get("volume") or {}
+        change = pair.get("priceChange") or {}
+        pools.append({
+            "id": f"{network}_{pair['pairAddress']}",
+            "address": pair["pairAddress"],
+            "name": f"{base.get('symbol', '?')}/{quote.get('symbol', '?')}",
+            "base_token_price_usd": pair.get("priceUsd"),
+            "quote_token_price_usd": None,
+            "reserve_in_usd": (pair.get("liquidity") or {}).get("usd"),
+            "volume_usd": {"h24": volume.get("h24"), "h6": volume.get("h6"), "h1": volume.get("h1")},
+            "price_change_percentage": {"h1": change.get("h1"), "h24": change.get("h24")},
+            "transactions": pair.get("txns") or {},
+            "pool_created_at": pair.get("pairCreatedAt"),
+            "dex_id": pair.get("dexId"),
+        })
+    return pools
 
 
 @app.get("/api/dex/pools")
@@ -456,38 +499,52 @@ async def public_dex_pools(network: str = Query(default="base")):
     network = network.lower().strip()
     if network not in PUBLIC_DEX_NETWORKS:
         raise HTTPException(status_code=422, detail="Unsupported network.")
+    provider = "GeckoTerminal Public API"
+    provider_error = None
     try:
         payload = await _geckoterminal_get(
             f"networks/{network}/trending_pools",
             {"include": "base_token,quote_token,dex", "duration": "1h"},
         )
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"Public DEX data provider returned {exc.response.status_code}.") from exc
+        pools = []
+        for item in payload.get("data", []):
+            attrs = item.get("attributes", {})
+            pools.append({
+                "id": item.get("id"),
+                "address": attrs.get("address") or (item.get("id", "").split("_", 1)[-1]),
+                "name": attrs.get("name"),
+                "base_token_price_usd": attrs.get("base_token_price_usd"),
+                "quote_token_price_usd": attrs.get("quote_token_price_usd"),
+                "reserve_in_usd": attrs.get("reserve_in_usd"),
+                "volume_usd": attrs.get("volume_usd", {}),
+                "price_change_percentage": attrs.get("price_change_percentage", {}),
+                "transactions": attrs.get("transactions", {}),
+                "pool_created_at": attrs.get("pool_created_at"),
+                "dex_id": item.get("relationships", {}).get("dex", {}).get("data", {}).get("id"),
+            })
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Public DEX data unavailable: {exc}") from exc
-    pools = []
-    for item in payload.get("data", []):
-        attrs = item.get("attributes", {})
-        pools.append({
-            "id": item.get("id"),
-            "address": attrs.get("address") or (item.get("id", "").split("_", 1)[-1]),
-            "name": attrs.get("name"),
-            "base_token_price_usd": attrs.get("base_token_price_usd"),
-            "quote_token_price_usd": attrs.get("quote_token_price_usd"),
-            "reserve_in_usd": attrs.get("reserve_in_usd"),
-            "volume_usd": attrs.get("volume_usd", {}),
-            "price_change_percentage": attrs.get("price_change_percentage", {}),
-            "transactions": attrs.get("transactions", {}),
-            "pool_created_at": attrs.get("pool_created_at"),
-            "dex_id": item.get("relationships", {}).get("dex", {}).get("data", {}).get("id"),
-        })
+        provider_error = f"GeckoTerminal: {exc}"
+        pools = []
+
+    if not pools:
+        try:
+            pools = await _dexscreener_pools(network)
+            if pools:
+                provider = "DexScreener Public API"
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Public DEX feeds unavailable. {provider_error or 'GeckoTerminal returned no pools.'} DexScreener: {exc}",
+            ) from exc
+
     return {
-        "provider": "GeckoTerminal Public API",
+        "provider": provider,
         "network": network,
         "wallet_required": False,
         "api_key_required": False,
         "data_timestamp": datetime.now(timezone.utc).isoformat(),
-        "cache_note": "Provider data is cached; not a tick-by-tick exchange feed.",
+        "cache_note": "Public market discovery data; provider caching/rate limits apply. Not an executable quote.",
+        "provider_fallback": provider != "GeckoTerminal Public API",
         "pools": pools,
     }
 
