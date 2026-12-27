@@ -392,7 +392,7 @@ $("connect").onclick=async()=>{try{
  provider=window.ethereum;wallet=createWalletClient({transport:custom(provider)});
  [address]=await wallet.requestAddresses();
  const chainId=await wallet.getChainId();
- if(chainId!==8453){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(_){throw new Error("Switch MetaMask to Base (chain ID 8453) in MetaMask.");}}
+ if(chainId!==8453){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(_){throw new Error("Switch MetaMask to Base (chain ID 8453) in MetaMask.");}}const activeChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);if(activeChain!==8453)throw new Error("MetaMask is not connected to Base (8453).");
  $("wallet").textContent="Connected: "+address+" · Base";
  $("quote").disabled=false;
  startMarketTape();
