@@ -426,11 +426,11 @@ $("connect").onclick=async()=>{try{
  show({state:"SPONSORED WALLET READY",wallet:address,chain:"Base",atomic:true,paymasterService:true,note:"No transaction has been sent."});
 }catch(e){$("quote").disabled=true;show(e.message)}};
 $("quote").onclick=async()=>{try{
- window.__ailenePreparedCalls=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
+ window.__ailenePreparedCalls=null;window.__ailenePreparedRoute=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
  $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
  if(!address)throw new Error("Connect Base smart wallet first.");
  const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
- if(!isAddress(tokenOut))throw new Error("Enter a valid output token address.");
+ if(tokenOut.toLowerCase()!=="0x4200000000000000000000000000000000000006")throw new Error("The first production route is restricted to canonical Base WETH.");
  const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x2105"]]});
  const c=caps?.["0x2105"]||{};
  if(c.atomic?.status!=="supported"&&c.atomic?.status!=="ready")
@@ -449,27 +449,44 @@ $("quote").onclick=async()=>{try{
  swapData=await api("/api/live/swap",{quote:quoteData.quote,permit_data:quoteData.permitData||null,signature});
  const tx=swapData.swap||swapData.swapTransaction;
  if(!tx)throw new Error("Uniswap did not return swap transaction calldata.");
+ const firstMinimum=qAmount(quoteData.quote?.output?.minimumAmount);
+ if(firstMinimum<=0n)throw new Error("Uniswap did not provide a positive minimum WETH output.");
+ const firstGas=String(swapData.gasFee||quoteData.swapGasFee||"");
+ if(!/^\\d+$/.test(firstGas)||BigInt(firstGas)<=0n)throw new Error("Uniswap did not provide a live first-leg gas estimate.");
+ const approvalGas=(approvalData||cancelData)
+   ? (BigInt(String(check.gasFee||"0"))+BigInt(String(check.cancelGasFee||"0"))).toString()
+   : "0";
+ const secondLeg=await api("/api/live/arbitrage/second-leg",{
+   wallet_address:address,chain_id:8453,token_in:tokenOut,
+   amount_in:firstMinimum.toString(),initial_amount_usdc:toUsdcBaseUnits(amount),
+   first_leg_gas_fee_wei:firstGas,first_leg_approval_gas_fee_wei:approvalGas,max_slippage:0.005
+ });
+ if(!secondLeg.eligible)throw new Error("M-311 route pruned: conservative projected net profit "+money(Number(secondLeg.estimated_net_profit_usd))+" is below the $25 floor. No transaction is prepared.");
  const calls=[];
- if(cancelData)calls.push(txCall(cancelData,"approval reset"));
- if(approvalData)calls.push(txCall(approvalData,"approval"));
- calls.push(txCall(tx,"swap"));
+ if(cancelData)calls.push(txCall(cancelData,"USDC approval reset"));
+ if(approvalData)calls.push(txCall(approvalData,"USDC approval"));
+ calls.push(txCall(tx,"Uniswap USDC to WETH swap"));
+ calls.push(txCall(secondLeg.approval_call,"WETH approval to Sushi"));
+ calls.push(txCall(secondLeg.swap_call,"Sushi WETH to USDC swap"));
  const proxy=quoteData.paymaster_proxy;
  if(!proxy?.expiry||!proxy?.signature)throw new Error("Server did not provide a valid short-lived Pimlico proxy authorization.");
  paymasterUrl=location.origin+"/api/live/paymaster?chain_id=8453&expiry="+encodeURIComponent(proxy.expiry)+"&signature="+encodeURIComponent(proxy.signature);
  window.__ailenePreparedCalls=calls;
- const q=quoteData.quote||{};
+ window.__ailenePreparedRoute=secondLeg;
  show({
-   state:"PREPARED — NOT BROADCAST",
-   wallet:address,chain:"Base",input:"USDC "+amount,
-   outputToken:tokenOut,routing:quoteData.routing||"Uniswap classic",
-   quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
-   minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
-   approvalResetRequired:!!cancelData,approvalRequired:!!approvalData,atomicCalls:calls.length,
-   gasSponsor:"Pimlico verifying paymaster — sponsored under configured policy",
-   quoteSources:quoteData.quote_sources,
-   coingeckoMarketReference:quoteData.market_reference,
-   uniswapExecutableQuote:quoteData.quote,
-   instruction:"Review the quote and minimum received. Press Review and broadcast, then approve in the connected smart wallet. Nothing has been submitted."
+   state:"ATOMIC CROSS-DEX ROUTE PREPARED — NOT BROADCAST",
+   wallet:address,chain:"Base",path:"USDC → WETH → USDC",
+   buyVenue:"Uniswap",sellVenue:"Sushi",inputUSDC:amount,
+   conservativeNetProfitUSD:secondLeg.estimated_net_profit_usd,
+   minimumNetProfitUSD:"25.00",
+   gasCostUSD:secondLeg.base_network_gas_cost_usd,
+   sponsorshipMarkupUSD:secondLeg.pimlico_sponsorship_markup_usd,
+   estimatedTotalSponsoredCostUSD:secondLeg.estimated_total_sponsored_cost_usd,
+   gasEstimateSource:secondLeg.gas_estimate_source,
+   gasEstimateObservedAt:secondLeg.gas_estimate_observed_at,
+   atomicCalls:calls.length,
+   routeAnalysis:secondLeg,
+   instruction:"Review the exact atomic batch and approve once in the connected smart wallet. Nothing has been submitted."
  });
  $("submit").disabled=false;
 }catch(e){show("Quote/prepare failed: "+e.message)}finally{$("quote").disabled=false}};
