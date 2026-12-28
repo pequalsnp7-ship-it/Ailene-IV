@@ -147,6 +147,11 @@ def scan_profitable_routes(
         r.lane_id,
     ))
     if not ranked or not ranked[0].eligible:
+        # Prove this finite route set has no eligible selector assignment.
+        clauses = _route_selector_cnf([False for _ in ranked])
+        witness = solve_3cnf(clauses) if clauses else None
+        if witness is not None and verify_assignment(clauses, witness):
+            raise RuntimeError("M-311 route selector produced a witness despite all routes being ineligible")
         return tuple(ranked)
 
     # SAT feasibility certificate for the economically top-ranked route.
