@@ -1,4 +1,7 @@
 import os
+import hmac
+import hashlib
+import time
 import shutil
 import tempfile
 import re
@@ -14,7 +17,7 @@ from typing import Any
 
 import httpx
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .engine import rank_m311_decisions
@@ -44,6 +47,42 @@ from .live import (
 )
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Live-market arbitrage and wallet execution API")
+
+_SESSION_COOKIE = "ailene_session"
+_SESSION_TTL = 12 * 60 * 60
+_LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AILENE IV Sign In</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#11110f;color:#f3efe3;font:16px Arial,sans-serif}.card{width:min(390px,calc(100% - 40px));padding:28px;border:1px solid #494538;border-radius:14px;background:#191916}h1{font:500 30px Georgia,serif;margin:0 0 8px}p{color:#aaa38f;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:7px}input{background:#090d12;color:white;border:1px solid #555}button{border:0;background:#d6b66c;color:#17130a;font-weight:700;cursor:pointer}#msg{min-height:24px;color:#e9bd72}</style></head><body><main class="card"><h1>AILENE IV</h1><p>Private operator sign-in. Your session stays on this device for 12 hours.</p><form id="f"><input id="pw" type="password" autocomplete="current-password" placeholder="Access password" required><button>Sign in</button></form><p id="msg" role="status"></p></main><script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),m=document.getElementById('msg');b.disabled=true;m.textContent='Signing in…';try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Sign-in failed');location.replace('/live')}catch(x){m.textContent=x.message;b.disabled=false}})</script></body></html>"""
+
+def _session_signature(expiry: int) -> str:
+    secret = config_value("AILENE_SESSION_SECRET")
+    if len(secret) < 32:
+        return ""
+    return hmac.new(secret.encode(), str(expiry).encode(), hashlib.sha256).hexdigest()
+
+def _valid_session(request: Request) -> bool:
+    raw = request.cookies.get(_SESSION_COOKIE, "")
+    try:
+        expiry_text, supplied = raw.split(".", 1)
+        expiry = int(expiry_text)
+    except (ValueError, TypeError):
+        return False
+    if expiry <= int(time.time()) or expiry > int(time.time()) + _SESSION_TTL:
+        return False
+    expected = _session_signature(expiry)
+    return bool(expected) and hmac.compare_digest(supplied, expected)
+
+@app.middleware("http")
+async def require_operator_session(request: Request, call_next):
+    path = request.url.path
+    protected = path.startswith("/api/live/") and path != "/api/live/status"
+    protected = protected or path == "/api/market/stream"
+    if protected and _valid_session(request):
+        token = config_value("LIVE_OPERATOR_TOKEN")
+        if token:
+            headers = list(request.scope.get("headers", []))
+            headers = [(k, v) for k, v in headers if k.lower() != b"authorization"]
+            headers.append((b"authorization", ("Bearer " + token).encode()))
+            request.scope["headers"] = headers
+    return await call_next(request)
 
 # Shared HTTP/2 keep-alive pool reduces repeated TLS setup on quote refreshes.
 _provider_http: httpx.AsyncClient | None = None
@@ -185,8 +224,35 @@ def live_dashboard_redirect():
     return RedirectResponse(url="/live", status_code=307)
 
 
+@app.get("/login", response_class=HTMLResponse)
+def operator_login():
+    return HTMLResponse(_LOGIN_PAGE)
+
+@app.post("/api/auth/login")
+def operator_login_submit(payload: dict[str, Any] = Body(...)):
+    expected = config_value("AILENE_ACCESS_PASSWORD")
+    if len(expected) < 16 or len(config_value("AILENE_SESSION_SECRET")) < 32:
+        raise HTTPException(status_code=503, detail="Operator sign-in is not configured on the server.")
+    supplied = str(payload.get("password", ""))
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="Incorrect access password.")
+    expiry = int(time.time()) + _SESSION_TTL
+    response = JSONResponse({"ok": True, "expires_in": _SESSION_TTL})
+    response.set_cookie(_SESSION_COOKIE, f"{expiry}.{_session_signature(expiry)}",
+                        max_age=_SESSION_TTL, httponly=True, secure=True,
+                        samesite="strict", path="/")
+    return response
+
+@app.post("/api/auth/logout")
+def operator_logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(_SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+    return response
+
 @app.get("/live")
-def live_console():
+def live_console(request: Request):
+    if not _valid_session(request):
+        return RedirectResponse(url="/login", status_code=303)
     return FileResponse(str(resource_files("ailene").joinpath("static", "live-test.html")),
                         media_type="text/html")
 
