@@ -157,6 +157,9 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
             },
         }
 
+    async def sponsorship_probe(chain_id=8453):
+        return {"state": "sponsored", "accepted": True, "broadcast": False}
+
     async def submit(calls, wallet):
         submitted["calls"] = calls
         submitted["wallet"] = wallet
@@ -171,6 +174,7 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
     monkeypatch.setattr(api, "live_quote", quote)
     monkeypatch.setattr(api, "live_swap_build", swap)
     monkeypatch.setattr(api, "live_arbitrage_second_leg", second_leg)
+    monkeypatch.setattr(api, "_probe_pimlico_sponsorship", sponsorship_probe)
     monkeypatch.setattr(api, "_submit_pimlico_batch", submit)
 
     response = TestClient(api.app).post(
@@ -181,6 +185,9 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
     assert response.status_code == 200
     assert response.json()["state"] == "confirmed"
     assert response.json()["execution"]["transactionHash"] == "0x" + "ab" * 32
+    assert response.json()["m311"]["verified"] is True
+    assert response.json()["m311"]["factors"]["sponsorship_available"] is True
+    assert response.json()["m311"]["gas_cost_known_is_telemetry_only"] is True
     assert submitted["wallet"] == api.AUTHORIZED_WALLET
     assert len(submitted["calls"]) == 4
     assert submitted["calls"][0]["to"] == api.USDC_BASE
