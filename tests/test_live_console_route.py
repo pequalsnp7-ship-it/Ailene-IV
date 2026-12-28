@@ -94,7 +94,7 @@ def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(mon
     response = TestClient(api.app).post(
         "/api/live/quote",
         headers={"Authorization": "Bearer " + "x" * 40},
-        json={"wallet_address": "0x1111111111111111111111111111111111111111", "amount_usdc": "10"},
+        json={"wallet_address": api.AUTHORIZED_WALLET, "amount_usdc": "10"},
     )
     assert response.status_code == 200
     payload = response.json()
