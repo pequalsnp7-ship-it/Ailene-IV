@@ -90,34 +90,48 @@ async function main() {
       chainId: base.id,
       nonce: await publicClient.getTransactionCount({ address: owner.address })
     });
-    const prepared = await smartAccountClient.prepareUserOperation({
-      calls: [{ to: "0x000000000000000000000000000000000000dEaD", value: 0n, data: "0x" }],
-      ...(authorization ? { authorization } : {})
-    });
-    const finalPaymasterData = await pimlicoClient.getPaymasterData({
-      ...prepared,
-      chainId: base.id,
-      entryPointAddress: entryPoint08Address,
-      context: { sponsorshipPolicyId: policy }
-    });
-    const accepted = Boolean(finalPaymasterData?.paymaster && finalPaymasterData?.paymasterData &&
-      finalPaymasterData.paymasterData !== "0x");
-    process.stdout.write(JSON.stringify({
-      state: accepted ? "sponsored" : "rejected",
-      accepted,
-      broadcast: false,
-      chainId: base.id,
-      sender: owner.address,
-      entryPoint: entryPoint08Address,
-      paymaster: finalPaymasterData?.paymaster || null,
-      paymasterDataBytes: finalPaymasterData?.paymasterData ? (finalPaymasterData.paymasterData.length - 2) / 2 : 0,
-      callCount: 1,
-      callTarget: "0x000000000000000000000000000000000000dEaD",
-      callValue: "0",
-      preparedCallGasLimit: prepared.callGasLimit?.toString?.() || null,
-      preparedVerificationGasLimit: prepared.verificationGasLimit?.toString?.() || null,
-      preparedPreVerificationGas: prepared.preVerificationGas?.toString?.() || null
-    }));
+    try {
+      const prepared = await smartAccountClient.prepareUserOperation({
+        calls: [{ to: "0x000000000000000000000000000000000000dEaD", value: 0n, data: "0x" }],
+        ...(authorization ? { authorization } : {})
+      });
+      const finalPaymasterData = await pimlicoClient.getPaymasterData({
+        ...prepared,
+        chainId: base.id,
+        entryPointAddress: entryPoint08Address,
+        context: { sponsorshipPolicyId: policy }
+      });
+      const accepted = Boolean(finalPaymasterData?.paymaster && finalPaymasterData?.paymasterData &&
+        finalPaymasterData.paymasterData !== "0x");
+      process.stdout.write(JSON.stringify({
+        state: accepted ? "sponsored" : "rejected",
+        accepted,
+        broadcast: false,
+        chainId: base.id,
+        sender: owner.address,
+        entryPoint: entryPoint08Address,
+        paymaster: finalPaymasterData?.paymaster || null,
+        paymasterDataBytes: finalPaymasterData?.paymasterData ? (finalPaymasterData.paymasterData.length - 2) / 2 : 0,
+        callCount: 1,
+        callTarget: "0x000000000000000000000000000000000000dEaD",
+        callValue: "0",
+        preparedCallGasLimit: prepared.callGasLimit?.toString?.() || null,
+        preparedVerificationGasLimit: prepared.verificationGasLimit?.toString?.() || null,
+        preparedPreVerificationGas: prepared.preVerificationGas?.toString?.() || null
+      }));
+    } catch (error) {
+      const reason = String(error?.shortMessage || error?.message || error)
+        .replace(/https:\/\/api\.pimlico\.io\/v2\/8453\/rpc\?[^\s"'\x60]+/g, "https://api.pimlico.io/v2/8453/rpc?[redacted]")
+        .slice(0, 500);
+      process.stdout.write(JSON.stringify({
+        state: "rejected",
+        accepted: false,
+        broadcast: false,
+        chainId: base.id,
+        sender: owner.address,
+        reason
+      }));
+    }
     return;
   }
   if (!Array.isArray(request.calls) || request.calls.length < 2 || request.calls.length > 5) {
