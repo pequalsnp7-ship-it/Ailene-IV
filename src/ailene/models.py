@@ -28,10 +28,9 @@ class OpportunityRequest(BaseModel):
     buy: MarketQuote
     sell: MarketQuote
     notional_usd: Decimal = Field(gt=0)
-    # No default and no zero-cost assumption: the route producer must supply
-    # a fresh, positive live gas + sponsorship cost estimate for the chain.
+    # Diagnostic only: may be zero under gasless/paymaster sponsorship.
     estimated_gas_usd: Decimal = Field(
-        gt=0, description="Fresh live network gas plus applicable sponsorship cost in USD"
+        ge=0, description="Diagnostic live gas estimate; excluded from route net-profit gating"
     )
     gas_estimate_source: str = Field(min_length=1, max_length=80)
     gas_estimate_observed_at: datetime
