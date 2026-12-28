@@ -284,9 +284,11 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
     if not config_value("UNISWAP_API_KEY"):
         missing.append("UNISWAP_API_KEY (Uniswap Developer Platform)")
     from .live import pimlico_rpc_url, pimlico_policy_id
+    pimlico_rpc_ready = True
     try:
         pimlico_rpc_url(chain_id)
     except LiveExecutionUnavailable:
+        pimlico_rpc_ready = False
         missing.append(config["rpc_env"] + " or PIMLICO_API_KEY")
     if not pimlico_policy_id(chain_id):
         missing.append(config["policy_env"])
@@ -304,6 +306,13 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
             "executor_script_packaged": (Path(__file__).resolve().parent / "bridge" / "execute.mjs").is_file(),
         },
         "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
+        "provider_readiness": {
+            "uniswap_api_key": bool(config_value("UNISWAP_API_KEY")),
+            "pimlico_rpc": bool(pimlico_rpc_ready),
+            "pimlico_sponsorship_policy": bool(pimlico_policy_id(chain_id)),
+            "operator_authorization": len(token) >= 32 and token != "replace-with-a-long-random-secret",
+            "live_trading_enabled": os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true",
+        },
     }
 
 
