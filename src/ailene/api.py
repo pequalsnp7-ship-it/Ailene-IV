@@ -1,4 +1,5 @@
 import os
+import shutil
 import re
 import asyncio
 import json
@@ -1005,6 +1006,197 @@ async def live_paymaster_proxy(
         raise HTTPException(status_code=502, detail=f"Pimlico proxy failed: {exc}") from exc
     from fastapi.responses import JSONResponse
     return JSONResponse(content=result, status_code=status)
+
+
+
+
+_live_execution_lock = asyncio.Lock()
+_bridge_install_lock = asyncio.Lock()
+_bridge_installed = False
+
+
+async def _ensure_pimlico_bridge() -> tuple[str, Path]:
+    global _bridge_installed
+    root = Path(__file__).resolve().parents[2]
+    bridge_dir = root / "bridge"
+    node = shutil.which("node")
+    npm = shutil.which("npm")
+    if not node or not npm:
+        raise HTTPException(
+            status_code=503,
+            detail="Node.js bridge runtime is unavailable; install the pinned nodejs-wheel runtime.",
+        )
+    async with _bridge_install_lock:
+        if not _bridge_installed and not (bridge_dir / "node_modules" / "permissionless" / "package.json").exists():
+            install = await asyncio.create_subprocess_exec(
+                npm, "install", "--prefix", str(bridge_dir), "--omit=dev",
+                "--no-audit", "--no-fund",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=str(root),
+            )
+            out, err = await asyncio.wait_for(install.communicate(), timeout=180)
+            if install.returncode != 0:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Could not install the pinned EIP-7702 bridge dependencies: "
+                    + (err.decode(errors="replace")[-1200:] or out.decode(errors="replace")[-1200:]),
+                )
+        _bridge_installed = True
+    return node, bridge_dir / "execute.mjs"
+
+
+async def _submit_pimlico_batch(calls: list[dict[str, str]], wallet: str) -> dict[str, Any]:
+    node, script = await _ensure_pimlico_bridge()
+    process = await asyncio.create_subprocess_exec(
+        node, str(script),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=str(Path(__file__).resolve().parents[2]),
+        env=os.environ.copy(),
+    )
+    payload = json.dumps({"calls": calls, "expectedWallet": wallet}).encode()
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(payload), timeout=240)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        raise HTTPException(
+            status_code=504,
+            detail="Pimlico bridge timed out. Check the account's UserOperation status before any retry.",
+        ) from None
+    if process.returncode != 0:
+        detail = stderr.decode(errors="replace")[-1800:] or stdout.decode(errors="replace")[-1800:]
+        raise HTTPException(status_code=502, detail="Pimlico EIP-7702 submission failed: " + detail)
+    try:
+        return json.loads(stdout.decode())
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(
+            status_code=502,
+            detail="Pimlico bridge returned an unreadable receipt payload; do not resubmit until status is checked.",
+        ) from None
+
+
+@app.post("/api/live/execute")
+async def live_execute(
+    request: LiveSwapRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Build, sponsor and submit one atomic Base USDC→WETH→USDC UserOperation."""
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
+    if chain_id != 8453 or token_out.lower() != WETH_BASE.lower():
+        raise HTTPException(status_code=422, detail="The autonomous executor is restricted to Base USDC/WETH.")
+    if _live_execution_lock.locked():
+        raise HTTPException(status_code=409, detail="An execution cycle is already in flight; refusing a duplicate.")
+    async with _live_execution_lock:
+        check = await live_check_approval(request, authorization)
+        quote_data = await live_quote(request, authorization)
+        if quote_data.get("routing") and quote_data["routing"] != "CLASSIC":
+            raise HTTPException(status_code=422, detail="Uniswap returned a non-CLASSIC route; no batch submitted.")
+        quote = quote_data.get("quote") or {}
+        minimum_weth = str((quote.get("output") or {}).get("minimumAmount") or "")
+        if not minimum_weth.isdigit() or int(minimum_weth) <= 0:
+            raise HTTPException(status_code=502, detail="Uniswap quote has no positive minimum WETH output.")
+        permit_data = quote_data.get("permitData")
+        signature = None
+        if permit_data:
+            try:
+                from eth_account.messages import encode_typed_data
+                from .live import load_metamask_account
+                signer = load_metamask_account()
+                signable = encode_typed_data(full_message=permit_data)
+                signature = "0x" + bytes(signer.sign_message(signable).signature).hex()
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Could not sign Uniswap's exact permit payload with the configured owner key: {exc}",
+                ) from exc
+        swap_data = await live_swap_build(
+            LiveSwapBuildRequest(quote=quote, permit_data=permit_data, signature=signature),
+            authorization,
+        )
+        first_swap = swap_data.get("swap") or swap_data.get("swapTransaction")
+        if not isinstance(first_swap, dict):
+            raise HTTPException(status_code=502, detail="Uniswap did not return executable swap calldata.")
+        first_gas = str(swap_data.get("gasFee") or quote_data.get("swapGasFee") or "")
+        if not first_gas.isdigit() or int(first_gas) <= 0:
+            raise HTTPException(status_code=502, detail="Uniswap did not return a positive live first-leg gas estimate.")
+        approval = check.get("approval")
+        cancel = check.get("cancel")
+        approval_gas = 0
+        if approval:
+            fee = str(check.get("gasFee") or "")
+            if not fee.isdigit() or int(fee) <= 0:
+                raise HTTPException(status_code=502, detail="USDC approval gas estimate is missing.")
+            approval_gas += int(fee)
+        if cancel:
+            fee = str(check.get("cancelGasFee") or "")
+            if not fee.isdigit() or int(fee) <= 0:
+                raise HTTPException(status_code=502, detail="USDC allowance-reset gas estimate is missing.")
+            approval_gas += int(fee)
+        second_leg = await live_arbitrage_second_leg(
+            LiveArbitrageSecondLegRequest(
+                wallet_address=wallet,
+                chain_id=8453,
+                token_in=WETH_BASE,
+                amount_in=minimum_weth,
+                initial_amount_usdc=amount,
+                first_leg_gas_fee_wei=first_gas,
+                first_leg_approval_gas_fee_wei=str(approval_gas),
+                max_slippage=0.005,
+            ),
+            authorization,
+        )
+        if not second_leg.get("eligible"):
+            return {
+                "state": "pruned",
+                "route": second_leg,
+                "message": "No UserOperation submitted; conservative net return did not exceed actual costs.",
+            }
+
+        def tx_call(tx: dict[str, Any], label: str) -> dict[str, str]:
+            if not isinstance(tx, dict) or not re.fullmatch(r"0x[a-fA-F0-9]{40}", str(tx.get("to") or "")):
+                raise HTTPException(status_code=502, detail=f"{label} target address is invalid.")
+            data = str(tx.get("data") or "")
+            if not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+", data):
+                raise HTTPException(status_code=502, detail=f"{label} calldata is invalid.")
+            value = str(tx.get("value") or "0")
+            if value not in {"0", "0x0", "0x00"}:
+                raise HTTPException(status_code=422, detail=f"{label} unexpectedly requires native value.")
+            return {"to": str(tx["to"]), "data": data, "value": "0"}
+
+        calls: list[dict[str, str]] = []
+        if cancel:
+            calls.append(tx_call(cancel, "USDC allowance reset"))
+        if approval:
+            calls.append(tx_call(approval, "USDC approval"))
+        calls.append(tx_call(first_swap, "Uniswap swap"))
+        calls.append(tx_call(second_leg.get("approval_call"), "WETH approval"))
+        calls.append(tx_call(second_leg.get("swap_call"), "Sushi swap"))
+        execution = await _submit_pimlico_batch(calls, wallet)
+        state = execution.get("state")
+        if state == "pending":
+            return {
+                "state": "pending",
+                "route": second_leg,
+                "execution": execution,
+                "message": "UserOperation accepted; receipt not yet confirmed. Do not resubmit.",
+            }
+        if state == "failed" or execution.get("success") is False:
+            return {"state": "failed", "route": second_leg, "execution": execution}
+        if state != "confirmed" or not execution.get("transactionHash"):
+            raise HTTPException(
+                status_code=502,
+                detail="Submission returned no confirmed transaction receipt. Do not resubmit until status is checked.",
+            )
+        return {
+            "state": "confirmed",
+            "route": second_leg,
+            "execution": execution,
+            "explorer": "https://basescan.org/tx/" + execution["transactionHash"],
+        }
 
 
 @app.post("/api/m311/rank")
