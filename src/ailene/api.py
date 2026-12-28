@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse,
 from pydantic import BaseModel, Field
 
 from .engine import rank_m311_decisions
-from .m311_population import LANE_COUNT, M311Lane
+from .m311_population import MAX_LANES, M311Lane
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest
 from .rpc_providers import probe_rpc_providers, rpc_read
@@ -1393,9 +1393,9 @@ async def live_execute(
 
 @app.post("/api/m311/rank")
 def m311_rank(request: M311RankRequest):
-    """Rank all 1,000 M-311 lanes using exact pruning and eigenspace participation."""
-    if len(request.lanes) != LANE_COUNT:
-        raise HTTPException(status_code=422, detail=f"Exactly {LANE_COUNT} M-311 lanes are required.")
+    """Rank the supplied demand-sized M-311 population (1..1,000 lanes)."""
+    if not 1 <= len(request.lanes) <= MAX_LANES:
+        raise HTTPException(status_code=422, detail=f"Between 1 and {MAX_LANES} M-311 lanes are required.")
     try:
         lanes = [
             M311Lane(item.lane_id, item.assignments, tuple(item.eigenvector))
