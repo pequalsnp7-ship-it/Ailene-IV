@@ -1093,10 +1093,13 @@ async def live_arbitrage_second_leg(
     base_gas_usd = None
     sponsorship_usd = None
     total_sponsored_cost_usd = None
-    markup_bps = int(os.getenv("PIMLICO_SPONSORSHIP_MARKUP_BPS", "1000"))
-    if markup_bps < 0 or markup_bps > 5000:
-        raise HTTPException(status_code=503, detail="PIMLICO_SPONSORSHIP_MARKUP_BPS must be between 0 and 5000.")
-    if gas_telemetry_complete:
+    try:
+        markup_bps: int | None = int(os.getenv("PIMLICO_SPONSORSHIP_MARKUP_BPS", "1000"))
+    except ValueError:
+        markup_bps = None
+    if markup_bps is None or markup_bps < 0 or markup_bps > 5000:
+        gas_telemetry_complete = False
+    if gas_telemetry_complete and markup_bps is not None:
         sushi_gas_wei = sushi_gas * max(sushi_gas_price, live_gas_price)
         approval_gas_wei = approval_gas * live_gas_price
         total_gas_wei = first_gas_wei + first_approval_gas_wei + sushi_gas_wei + approval_gas_wei
