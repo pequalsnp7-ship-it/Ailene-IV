@@ -50,6 +50,9 @@ def test_live_status_reports_ready_when_all_required_settings_exist(monkeypatch)
     assert response.status_code == 200
     assert response.json()["configured"] is True
     assert response.json()["missing_configuration"] == []
+    assert response.json()["execution_bridge"]["node_available"] is True
+    assert response.json()["execution_bridge"]["npm_available"] is True
+    assert response.json()["execution_bridge"]["executor_script_packaged"] is True
 
 
 def test_removed_paper_and_agent_endpoints_stay_absent():
