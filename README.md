@@ -47,7 +47,7 @@ Use the same OpenAPI contract in both assistants:
 
 ## Gas and route economics
 
-No fixed Base gas allowance is used. Route economics subtract the supplied live network gas plus applicable sponsorship cost from gross spread, alongside venue fees and slippage. Each route request must include a positive gas estimate, its source, and its observation timestamp. Gas estimates older than the route freshness window are pruned. A value supplied by a caller is not independently verified by the scanner: the upstream quote producer must obtain it from the actual transaction/UserOperation and current sponsorship terms. Pimlico's billing records remain the authority for the sponsor-account charge.
+Gas is diagnostic telemetry only. Route eligibility is determined by executable spread after venue fees and slippage; gas estimates are not subtracted from projected net profit and missing, zero, or stale gas data do not prune an otherwise eligible route. The service reports available gas/sponsorship estimates and whether the diagnostic is complete. Pimlico's billing records remain the authority for the sponsor-account charge, and a live sponsorship acceptance check is still required before a sponsored wallet batch can proceed.
 
 ## Execution bridge
 
