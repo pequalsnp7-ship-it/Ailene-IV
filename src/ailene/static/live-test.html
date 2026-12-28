@@ -830,87 +830,70 @@ async function waitForQuotePreparation(){
 async function employeeEngineLoop(){
  while(employeeEngineRunning){
   employeeCycle++;
-  employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · refreshing live Uniswap quote, Sushi return quote, gas and sponsorship.");
-  window.__aileneAutoSubmit=true;
+  employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · server is refreshing Uniswap/Sushi quotes and actual Base execution costs.");
   try{
-   $("quote").click();
-   const prepared=await waitForQuotePreparation();
-   if(!employeeEngineRunning)break;
-   if(!prepared){
-    employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · no route had positive net profit after actual costs; checking again.");
-    await engineSleep(8000);continue;
-   }
-   const before=window.__aileneExecutionState;
-   employeeEngineUi("SUBMITTING","Cycle "+employeeCycle+" · route has positive net profit after actual costs; requesting atomic wallet submission and wallet authorization.");
-   $("submit").click();
-   const submitDeadline=Date.now()+180000;
-   let sawBroadcast=false, terminal="";
-   while(Date.now()<submitDeadline){
-    if(window.__aileneExecutionState!==before){
-     const state=window.__aileneExecutionState||"";
-     if(state.includes("BROADCAST REQUEST ACCEPTED")||state==="PENDING"||state==="CONFIRMED"||state==="FAILED"||state.includes("CONFIRMATION TIMEOUT")||state.includes("STATUS NOT VERIFIED"))sawBroadcast=true;
-     if(state==="CONFIRMED"||state==="FAILED"||state.includes("CONFIRMATION TIMEOUT")||state.includes("STATUS NOT VERIFIED")||state==="NOT BROADCAST"){terminal=state;break;}
-    }
-    if(!employeeEngineRunning&&!sawBroadcast)break;
-    await engineSleep(300);
-   }
-   if(!terminal){
-    if(sawBroadcast){
+   const response=await fetch("/api/live/execute",{
+    method:"POST",
+    headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value.trim()},
+    body:JSON.stringify({wallet_address:AUTHORIZED_WALLET,chain_id:8453,amount_usdc:$("amount").value.trim(),token_out:"0x4200000000000000000000000000000000000006"})
+   });
+   const result=await response.json();
+   if(!response.ok){
+    if(response.status===504||response.status===409){
      employeeEngineRunning=false;
-     employeeEngineUi("STOPPED · CHECK RECEIPT","Wallet accepted a batch but terminal receipt status was not verified. Engine halted to prevent duplicate submission. Inspect the batch before restarting.");
+     employeeEngineUi("STOPPED · CHECK EXECUTION",result.detail||"Execution state is uncertain. Check UserOperation status before restarting.");
      break;
     }
-    if(!employeeEngineRunning)break;
-    employeeEngineUi("RETRY WAIT","Wallet did not complete authorization. No accepted batch was recorded; retrying after 10 seconds.");
-    await engineSleep(10000);
-   }else if(terminal==="CONFIRMED"){
-    employeeEngineUi("CONFIRMED","Cycle "+employeeCycle+" · on-chain receipt confirmed and archived. Scanning for the next qualifying route.");
-    await engineSleep(3000);
-   }else if(terminal==="FAILED"){
-    employeeEngineUi("FAILED · RESCANNING","Cycle "+employeeCycle+" · atomic batch failed on-chain. No successful fill was archived; rescanning after 10 seconds.");
-    await engineSleep(10000);
-   }else if(terminal==="NOT BROADCAST"){
-    employeeEngineUi("RETRY WAIT","Wallet rejected or did not accept the request. No transaction was recorded; retrying after 10 seconds.");
-    await engineSleep(10000);
-   }else{
-    employeeEngineRunning=false;
-    employeeEngineUi("STOPPED · CHECK RECEIPT","Submission state is uncertain. Engine halted; do not restart until wallet batch status and receipts are checked.");
-    break;
+    if(response.status===401||response.status===503||response.status===422){
+     employeeEngineRunning=false;
+     employeeEngineUi("ENGINE BLOCKED",result.detail||"Server execution configuration or authorization is not ready.");
+     break;
+    }
+    employeeEngineUi("ROUTE ERROR · RETRYING",result.detail||"Route preparation failed before a confirmed submission.");
+    await engineSleep(10000);continue;
    }
+   if(result.state==="pruned"){
+    employeeEngineUi("SCANNING · NO EDGE","Cycle "+employeeCycle+" · "+result.message);
+    await engineSleep(8000);continue;
+   }
+   if(result.state==="confirmed"&&result.execution?.transactionHash){
+    employeeEngineUi("CONFIRMED","Cycle "+employeeCycle+" · Base receipt confirmed. TX "+result.execution.transactionHash+" · "+(result.route?.estimated_net_profit_usd||"")+" USD estimated net.");
+    show(result);
+    await engineSleep(3000);continue;
+   }
+   if(result.state==="failed"){
+    employeeEngineUi("FAILED · RESCANNING","Atomic UserOperation reverted; no partial swap batch was committed. Rescanning in 10 seconds.");
+    show(result);await engineSleep(10000);continue;
+   }
+   if(result.state==="pending"){
+    employeeEngineRunning=false;
+    employeeEngineUi("STOPPED · CHECK RECEIPT","Pimlico accepted UserOperation "+(result.execution?.userOpHash||"")+". Receipt is not confirmed; engine halted to prevent duplicate submission.");
+    show(result);break;
+   }
+   employeeEngineRunning=false;
+   employeeEngineUi("STOPPED · UNKNOWN STATE","The executor returned an unrecognized state. Inspect the response before restarting.");
+   show(result);break;
   }catch(error){
-   employeeEngineUi("ENGINE ERROR",error.message+" · No new submission will be attempted until the next retry interval.");
+   employeeEngineUi("ENGINE ERROR",error.message+" · Retrying only when no UserOperation acceptance was reported.");
    await engineSleep(12000);
-  }finally{
-   window.__aileneAutoSubmit=false;
   }
  }
  employeeEngineRunning=false;
- window.__aileneAutoSubmit=false;
  $("engineStart").disabled=false;$("engineStop").disabled=true;
- if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING"||$("engineState").textContent==="STOPPING")employeeEngineUi("STOPPED","Stopped. Any batch already accepted by the wallet remains under receipt monitoring.");
+ if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING"||$("engineState").textContent==="STOPPING")
+  employeeEngineUi("STOPPED","Stopped. Any accepted UserOperation remains under receipt monitoring.");
 }
 async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
- if(!address||!provider){employeeEngineUi("WALLET REQUIRED","Connect the authorized wallet first using Connect wallet. No transaction was sent.");return;}
+ if(!$("operator").value.trim()){employeeEngineUi("OPERATOR TOKEN REQUIRED","Enter the existing Render LIVE_OPERATOR_TOKEN; the server signs and submits from the configured owner key.");return;}
  try{
-  // Never let START inherit Ethereum Mainnet or trust a stale UI network label.
-  const observedChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
-  if(observedChain!==8453){
-   employeeEngineUi("SWITCHING TO BASE","MetaMask is on "+networkName(observedChain)+" (chain "+observedChain+"). Switching to Base Mainnet (8453) before engine start.");
-   await switchMetaMaskNetwork(8453);
-  }
-  activeChainId=8453;
-  const verifiedChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
-  if(verifiedChain!==8453)throw new Error("Network check failed: MetaMask reports chain "+verifiedChain+". Select Base Mainnet (8453) and reconnect.");
-  const accounts=await provider.request({method:"eth_accounts"});
-  if(!Array.isArray(accounts)||!accounts.some(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase()))
-   throw new Error("The designated AILENE account is not authorized in MetaMask. Reconnect that account.");
-  if(!$("operator").value.trim()){employeeEngineUi("OPERATOR SETUP REQUIRED","Server operator authorization is still required. No transaction was sent.");return;}
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
-  if(!response.ok||!status.configured)throw new Error("Base execution server is not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
+  if(!response.ok||!status.configured)throw new Error("Base server not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
+  if(!status.server_signer?.configured||!status.server_signer?.matches_authorized_wallet)
+   throw new Error(status.server_signer?.error||"Render signer does not match the authorized AILENE owner.");
   employeeEngineRunning=true;
-  employeeEngineUi("STARTING","Checking wallet atomic and sponsored-paymaster capabilities.");
+  employeeEngineUi("STARTING · SERVER SIGNER","Using EIP-7702 Simple7702Account + EntryPoint 0.8 + Pimlico sponsorship. No browser wallet connection is required.");
   employeeEngineTask=employeeEngineLoop();
   await employeeEngineTask;
  }catch(error){
@@ -921,7 +904,7 @@ async function startEmployeeEngine(){
 function stopEmployeeEngine(){
  if(!employeeEngineRunning)return;
  employeeEngineRunning=false;
- employeeEngineUi(employeeSubmitInFlight?"STOPPING · WALLET PROMPT OPEN":"STOPPING",employeeSubmitInFlight?"No new route will be prepared. A wallet authorization prompt is already open and cannot be cancelled by this page; reject that prompt to prevent the batch from being submitted. If you approve it, the accepted batch will still be monitored for its receipt.":"No further route will be dispatched. If a wallet batch was already accepted, its receipt monitoring continues.");
+ employeeEngineUi("STOPPING","No new route will be dispatched. Any already accepted UserOperation continues to receipt confirmation.");
 }
 $("employeeConnect").onclick=()=>$("connect").click();
 $("engineStart").onclick=startEmployeeEngine;
