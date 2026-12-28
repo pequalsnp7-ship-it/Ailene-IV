@@ -836,7 +836,7 @@ async def live_arbitrage_second_leg(
 
     The first leg is a fresh Uniswap CLASSIC swap. This endpoint quotes Sushi's
     WETH→USDC return leg, simulates it, estimates both legs plus the WETH approval,
-    and refuses to return executable calls unless conservative net profit clears $25.
+    and returns executable calls only when conservative net profit is positive after actual costs.
     """
     _operator(authorization, request.chain_id)
     if request.chain_id != 8453:
@@ -947,12 +947,12 @@ async def live_arbitrage_second_leg(
     total_sponsored_cost_usd = base_gas_usd + sponsorship_usd
 
     # Apply the Sushi max-slippage bound to the simulated output; this is the
-    # conservative amount used for the hard $25 eligibility gate.
+    # conservative amount used for the positive-net eligibility check.
     min_return_usdc = int(Decimal(assumed_out) * (Decimal(1) - Decimal(str(request.max_slippage))))
     gross_return_usd = Decimal(min_return_usdc) / Decimal(10**6) * usdc_usd
     initial_notional_usd = Decimal(initial_usdc) / Decimal(10**6) * usdc_usd
     net_profit_usd = gross_return_usd - initial_notional_usd - total_sponsored_cost_usd
-    eligible = net_profit_usd >= Decimal("25")
+    eligible = net_profit_usd > Decimal("0")
 
     result = {
         "chain": "Base",
@@ -971,7 +971,7 @@ async def live_arbitrage_second_leg(
         "pimlico_sponsorship_markup_usd": str(sponsorship_usd),
         "estimated_total_sponsored_cost_usd": str(total_sponsored_cost_usd),
         "estimated_net_profit_usd": str(net_profit_usd),
-        "minimum_net_profit_usd": "25.00",
+        "minimum_net_profit_usd": "0.00",
         "eligible": eligible,
         "gas_estimate_source": "Uniswap swap gasFee + Sushi simulated tx.gas × max(Sushi tx.gasPrice, live Base eth_gasPrice) + live eth_estimateGas WETH approval; live CoinGecko WETH/USD; configured Pimlico markup",
         "gas_estimate_observed_at": datetime.now(timezone.utc).isoformat(),
@@ -982,7 +982,7 @@ async def live_arbitrage_second_leg(
         result["swap_call"] = {"to": tx_to, "data": tx_data, "value": str(tx.get("value") or "0")}
         result["execution"] = "One atomic wallet_sendCalls batch: USDC approval(s), Uniswap USDC→WETH, WETH approval, Sushi WETH→USDC."
     else:
-        result["execution"] = "PRUNED: no executable second-leg calldata returned because conservative net profit is below $25."
+        result["execution"] = "PRUNED: no executable second-leg calldata returned because conservative net profit is at or below zero after actual costs."
     return result
 
 
@@ -1039,7 +1039,7 @@ def m311_profitable_routes(request: ProfitableRouteScanRequest):
         "lane_count": len(ranked),
         "eligible_count": len(eligible),
         "pruned_count": len(ranked) - len(eligible),
-        "minimum_net_profit_usd": "25.00",
+        "minimum_net_profit_usd": "0.00",
         "ranked_profitable_routes": eligible,
         "pruned_routes": [item for item in ranked if item.pruned],
     }
