@@ -90,3 +90,34 @@ def test_live_swap_request_defaults_to_base():
     assert amount == "5000000"
     assert chain_id == 8453
     assert token_in == USDC_BASE
+
+
+def test_metamask_secret_file_loads_and_verifies_owner(monkeypatch, tmp_path):
+    from eth_account import Account
+    import ailene.live as live
+
+    private_key = "0x" + "01" * 32
+    expected = Account.from_key(private_key).address
+    secret_file = tmp_path / "METAMASK_PRIVATE_KEY"
+    secret_file.write_text(private_key, encoding="utf-8")
+    monkeypatch.delenv("METAMASK_PRIVATE_KEY", raising=False)
+    monkeypatch.setenv("METAMASK_PRIVATE_KEY_FILE", str(secret_file))
+    monkeypatch.setattr(live, "AUTHORIZED_WALLET", expected)
+
+    account = live.load_metamask_account()
+    assert account.address == expected
+    assert live.metamask_signer_status()["configured"] is True
+
+
+def test_metamask_secret_file_rejects_wrong_wallet(monkeypatch, tmp_path):
+    import ailene.live as live
+
+    secret_file = tmp_path / "METAMASK_PRIVATE_KEY"
+    secret_file.write_text("0x" + "02" * 32, encoding="utf-8")
+    monkeypatch.delenv("METAMASK_PRIVATE_KEY", raising=False)
+    monkeypatch.setenv("METAMASK_PRIVATE_KEY_FILE", str(secret_file))
+    monkeypatch.setattr(live, "AUTHORIZED_WALLET", "0x" + "11" * 20)
+
+    status = live.metamask_signer_status()
+    assert status["configured"] is False
+    assert "does not match" in status["error"]
