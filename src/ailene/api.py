@@ -39,6 +39,7 @@ from .live import (
     UNISWAP_URL,
     chain_config,
     config_value,
+    config_source_status,
     validate_address,
     validate_amount_usdc,
     verify_paymaster_proxy_token,
@@ -296,6 +297,17 @@ async def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         sponsorship_probe = await _probe_pimlico_sponsorship(chain_id) if not missing else {"state": "not_configured", "accepted": False, "broadcast": False}
     except Exception:
         sponsorship_probe = {"state": "probe_error", "accepted": False, "broadcast": False, "reason": "Non-broadcast sponsorship check failed; no transaction was sent."}
+    config_sources = {
+        name: config_source_status(name)
+        for name in (
+            "UNISWAP_API_KEY",
+            "PIMLICO_BASE_RPC_URL",
+            "PIMLICO_API_KEY",
+            "PIMLICO_BASE_SPONSORSHIP_POLICY_ID",
+            "METAMASK_PRIVATE_KEY",
+            "LIVE_OPERATOR_TOKEN",
+        )
+    }
     return {
         "configured": not missing,
         "missing_configuration": missing,
@@ -304,6 +316,7 @@ async def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         "chain_id": chain_id,
         "operator_token_required": True,
         "server_signer": metamask_signer_status(),
+        "config_source_diagnostics": config_sources,
         "execution_bridge": {
             "node_available": bool(shutil.which("node")),
             "npm_available": bool(shutil.which("npm")),
