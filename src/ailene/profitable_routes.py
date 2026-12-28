@@ -15,7 +15,7 @@ from .engine import analyze_opportunity
 from .models import Opportunity, OpportunityRequest
 
 ROUTE_LANE_COUNT = 1000
-MIN_NET_PROFIT_USD = Decimal("25")
+MIN_NET_PROFIT_USD = Decimal("0")
 ORTHONORMAL_TOLERANCE = 1e-6
 
 
@@ -80,8 +80,8 @@ def scan_profitable_routes(
     ids = [lane.lane_id for lane in lanes]
     if len(set(ids)) != ROUTE_LANE_COUNT or any(type(i) is not int or i < 0 for i in ids):
         raise ValueError("route lane IDs must be unique nonnegative integers")
-    if min_net_profit_usd < MIN_NET_PROFIT_USD:
-        raise ValueError("minimum projected net profit cannot be lower than $25")
+    if min_net_profit_usd < Decimal("0"):
+        raise ValueError("minimum projected net profit cannot be negative")
     basis = _basis_vectors(eigenspace_basis)
 
     results: list[RouteLaneResult] = []
@@ -91,8 +91,8 @@ def scan_profitable_routes(
         reason = None
         if opportunity.is_stale:
             reason = "stale executable quote"
-        elif opportunity.estimated_net_profit_usd < min_net_profit_usd:
-            reason = "projected net profit below $25 floor after venue fees, slippage, and gas"
+        elif opportunity.estimated_net_profit_usd <= min_net_profit_usd:
+            reason = "projected net profit is not positive after venue fees, slippage, and gas"
         results.append(RouteLaneResult(
             lane_id=lane.lane_id,
             eligible=reason is None,
