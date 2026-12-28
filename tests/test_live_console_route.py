@@ -6,7 +6,7 @@ from ailene.api import app
 def authenticated_client(monkeypatch):
     monkeypatch.setenv("AILENE_ACCESS_PASSWORD", "test-access-password")
     monkeypatch.setenv("AILENE_SESSION_SECRET", "s" * 48)
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
     response = client.post("/api/auth/login", json={"password": "test-access-password"})
     assert response.status_code == 200
     return client
