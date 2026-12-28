@@ -99,7 +99,7 @@ def metamask_signer_status() -> dict[str, Any]:
         "matches_authorized_wallet": True,
         "address": account.address,
         "chain_id": 8453,
-        "signing_mode": "server-side EOA key loaded; smart-account batch submission not yet wired",
+        "signing_mode": "server-side EOA key loaded; EIP-7702 Simple7702Account + Pimlico EntryPoint 0.8",
     }
 
 
