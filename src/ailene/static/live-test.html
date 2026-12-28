@@ -124,13 +124,12 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 
 <section class="panel" id="employeeControl" style="margin:18px 0;border-color:#34718e">
  <div class="panel-head"><h2><span class="live-dot"></span>AILENE IV · Base execution control</h2><span class="mono" id="engineState">STOPPED · UI v2</span></div>
- <p class="small">Base Mainnet only · Chain ID 8453. START verifies the connected account, smart-wallet atomic batch support, Pimlico paymaster capability, server configuration and a fresh positive-net route before requesting wallet authorization. A wallet must expose Base atomic-batch and Pimlico paymaster capabilities; an ordinary EOA without those capabilities will not pass.</p>
+ <p class="small">Base Mainnet only · Chain ID 8453. The server signs with the designated Render Secret File, EIP-7702 delegates the account, and Pimlico sponsors one atomic Uniswap→Sushi batch. No browser wallet connection or per-trade wallet prompt is used. START checks signer, bridge runtime, sponsorship, fresh quotes and positive net execution economics.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-  <button id="employeeConnect" type="button">1 · CONNECT BASE WALLET</button>
   <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">2 · START ENGINE</button>
   <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
  </div>
- <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">UI v2 loaded. Connect the designated Base smart account; the page will report which exact capability is missing.</p>
+ <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Server execution mode. Enter the existing operator token below, then START; no browser wallet connection is required.</p>
  <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
 </section>
 
@@ -900,7 +899,6 @@ function stopEmployeeEngine(){
  employeeEngineRunning=false;
  employeeEngineUi("STOPPING","No new route will be dispatched. Any already accepted UserOperation continues to receipt confirmation.");
 }
-$("employeeConnect").onclick=()=>$("connect").click();
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
 
