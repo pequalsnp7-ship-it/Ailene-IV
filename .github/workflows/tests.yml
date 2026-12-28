@@ -1,7 +1,7 @@
 name: Python tests
 on:
   push:
-    branches: [main, feature/receipt-cost-measurement, feature/base-live-execution]
+    branches: [main, feature/receipt-cost-measurement, feature/base-live-execution, feature/base-flashloan-polynomial-scanner]
   pull_request:
     branches: [main, feature/receipt-cost-measurement]
 permissions:
