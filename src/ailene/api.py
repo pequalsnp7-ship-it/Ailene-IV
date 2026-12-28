@@ -778,8 +778,8 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
+    if request.quote.get("chainId") not in (None, 8453):
+        raise HTTPException(status_code=422, detail="Only Base quotes are accepted.")
     payload: dict[str, Any] = {"quote": request.quote}
     if request.permit_data is not None:
         payload["permitData"] = request.permit_data
