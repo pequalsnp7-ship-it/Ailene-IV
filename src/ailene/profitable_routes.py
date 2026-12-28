@@ -6,13 +6,14 @@ participation orders eligible routes but can never make a losing route eligible.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from math import isfinite
 from typing import Sequence
 
 from .engine import analyze_opportunity
 from .models import Opportunity, OpportunityRequest
+from .research_3sat import solve_3cnf, verify_assignment
 
 ROUTE_LANE_COUNT = 1000
 MIN_NET_PROFIT_USD = Decimal("25")
@@ -36,6 +37,41 @@ class RouteLaneResult:
     net_edge_bps: Decimal
     eigenspace_participation: float
     opportunity: Opportunity
+    sat_selected: bool = False
+
+
+def _route_selector_cnf(eligible: Sequence[bool]) -> tuple[tuple[int, ...], ...]:
+    """Build a linear-size 3-CNF exactly-one selector for ranked route candidates.
+
+    Variables 1..n select candidates. Sequential-counter auxiliaries enforce
+    at-most-one; a 3-CNF chain enforces at-least-one. Ineligible candidates are
+    disabled with unit clauses. The top-ranked eligible candidate is pinned by
+    the caller, so this CNF is a feasibility certificate, not a profit optimizer.
+    """
+    n = len(eligible)
+    if n == 0:
+        return ()
+    x = list(range(1, n + 1))
+    clauses: list[tuple[int, ...]] = []
+    clauses.append(tuple(x) if n <= 3 else (x[0], x[1], 2 * n))
+
+    # At-most-one sequential counter.
+    if n >= 2:
+        s = list(range(n + 1, 2 * n))
+        clauses.append((-x[0], s[0]))
+        for i in range(1, n - 1):
+            clauses.extend(((-x[i], s[i]), (-s[i - 1], s[i]), (-x[i], -s[i - 1])))
+        clauses.append((-x[-1], -s[-1]))
+
+    # At-least-one chain, using a disjoint auxiliary-variable range.
+    if n >= 4:
+        y = list(range(2 * n, 3 * n - 2))
+        for i in range(1, len(y)):
+            clauses.append((-y[i - 1], x[i + 1], y[i]))
+        clauses.append((-y[-1], x[-2], x[-1]))
+
+    clauses.extend((-x[i],) for i, allowed in enumerate(eligible) if not allowed)
+    return tuple(clauses)
 
 
 def _basis_vectors(basis: Sequence[Sequence[float]]) -> tuple[tuple[float, ...], ...]:
@@ -104,9 +140,20 @@ def scan_profitable_routes(
             opportunity=opportunity,
         ))
 
-    return tuple(sorted(results, key=lambda r: (
+    ranked = sorted(results, key=lambda r: (
         not r.eligible,
         -r.net_profit_usd,
         -r.eigenspace_participation,
         r.lane_id,
-    )))
+    ))
+    if not ranked or not ranked[0].eligible:
+        return tuple(ranked)
+
+    # SAT feasibility certificate for the economically top-ranked route.
+    # The forced top candidate is still checked against the complete selector CNF.
+    clauses = list(_route_selector_cnf([item.eligible for item in ranked]))
+    clauses.append((1,))
+    witness = solve_3cnf(clauses)
+    if witness is None or not verify_assignment(clauses, witness) or witness.get(1) is not True:
+        raise RuntimeError("M-311 route selector failed to certify the top-ranked eligible route")
+    return tuple(replace(item, sat_selected=(index == 0)) for index, item in enumerate(ranked))
