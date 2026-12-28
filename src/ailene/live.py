@@ -26,7 +26,7 @@ def pimlico_rpc_url() -> str:
     configured = os.getenv("PIMLICO_RPC_URL", "").strip()
     if configured:
         parsed = urlparse(configured)
-        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/1/rpc":
+        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/8453/rpc":
             raise LiveExecutionUnavailable("PIMLICO_RPC_URL must be a Pimlico Base RPC URL.")
         if not parse_qs(parsed.query).get("apikey"):
             raise LiveExecutionUnavailable("PIMLICO_RPC_URL is missing its API key.")
