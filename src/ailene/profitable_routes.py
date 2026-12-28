@@ -116,6 +116,9 @@ def scan_profitable_routes(
     ids = [lane.lane_id for lane in lanes]
     if len(set(ids)) != ROUTE_LANE_COUNT or any(type(i) is not int or i < 0 for i in ids):
         raise ValueError("route lane IDs must be unique nonnegative integers")
+    fingerprints = [lane.request.model_dump_json(exclude_none=True) for lane in lanes]
+    if len(set(fingerprints)) != ROUTE_LANE_COUNT:
+        raise ValueError("route lanes must contain distinct quote-pair evidence; duplicate lane payloads are not independent")
     if min_net_profit_usd < MIN_NET_PROFIT_USD:
         raise ValueError("minimum projected net profit cannot be lower than $25")
     basis = _basis_vectors(eigenspace_basis)
