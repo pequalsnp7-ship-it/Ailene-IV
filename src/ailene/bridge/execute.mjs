@@ -47,6 +47,79 @@ async function main() {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
   const request = JSON.parse(input || "{}");
+  if (request.mode === "sponsorship_check") {
+    const owner = privateKeyToAccount(readSecret());
+    if (owner.address.toLowerCase() !== AUTHORIZED_WALLET.toLowerCase() ||
+        (request.expectedWallet || "").toLowerCase() !== AUTHORIZED_WALLET.toLowerCase()) {
+      throw new Error("Server signer does not match the designated AILENE wallet.");
+    }
+    const { url, policy } = pimlicoConfig();
+    const publicClient = createPublicClient({ chain: base, transport: http("https://mainnet.base.org") });
+    if (await publicClient.getChainId() !== 8453) throw new Error("Base RPC chain ID verification failed.");
+    const implementationCode = await publicClient.getCode({ address: IMPLEMENTATION });
+    const entryPointCode = await publicClient.getCode({ address: entryPoint08Address });
+    if (!implementationCode || implementationCode === "0x" || !entryPointCode || entryPointCode === "0x") {
+      throw new Error("Base account implementation or EntryPoint 0.8 is not deployed.");
+    }
+    const code = (await publicClient.getCode({ address: owner.address })) || "0x";
+    const expectedDelegation = "0xef0100" + IMPLEMENTATION.slice(2).toLowerCase();
+    if (code !== "0x" && code.toLowerCase() !== expectedDelegation.toLowerCase()) {
+      throw new Error("Authorized EOA is delegated to unexpected code.");
+    }
+    const account = await to7702SimpleSmartAccount({ client: publicClient, owner });
+    if (account.address.toLowerCase() !== owner.address.toLowerCase()) {
+      throw new Error("EIP-7702 account address does not match the authorized wallet.");
+    }
+    const pimlicoClient = createPimlicoClient({
+      chain: base,
+      transport: http(url),
+      entryPoint: { address: entryPoint08Address, version: "0.8" }
+    });
+    const smartAccountClient = createSmartAccountClient({
+      account,
+      chain: base,
+      bundlerTransport: http(url),
+      paymaster: pimlicoClient,
+      paymasterContext: { sponsorshipPolicyId: policy },
+      userOperation: {
+        estimateFeesPerGas: async () => await pimlicoClient.getUserOperationGasPrice().then(x => x.fast)
+      }
+    });
+    const authorization = code.toLowerCase() === expectedDelegation.toLowerCase() ? undefined : await owner.signAuthorization({
+      address: IMPLEMENTATION,
+      chainId: base.id,
+      nonce: await publicClient.getTransactionCount({ address: owner.address })
+    });
+    const prepared = await smartAccountClient.prepareUserOperation({
+      calls: [{ to: "0x000000000000000000000000000000000000dEaD", value: 0n, data: "0x" }],
+      ...(authorization ? { authorization } : {})
+    });
+    const finalPaymasterData = await pimlicoClient.getPaymasterData({
+      ...prepared,
+      chainId: base.id,
+      entryPointAddress: entryPoint08Address,
+      context: { sponsorshipPolicyId: policy }
+    });
+    const accepted = Boolean(finalPaymasterData?.paymaster && finalPaymasterData?.paymasterData &&
+      finalPaymasterData.paymasterData !== "0x");
+    process.stdout.write(JSON.stringify({
+      state: accepted ? "sponsored" : "rejected",
+      accepted,
+      broadcast: false,
+      chainId: base.id,
+      sender: owner.address,
+      entryPoint: entryPoint08Address,
+      paymaster: finalPaymasterData?.paymaster || null,
+      paymasterDataBytes: finalPaymasterData?.paymasterData ? (finalPaymasterData.paymasterData.length - 2) / 2 : 0,
+      callCount: 1,
+      callTarget: "0x000000000000000000000000000000000000dEaD",
+      callValue: "0",
+      preparedCallGasLimit: prepared.callGasLimit?.toString?.() || null,
+      preparedVerificationGasLimit: prepared.verificationGasLimit?.toString?.() || null,
+      preparedPreVerificationGas: prepared.preVerificationGas?.toString?.() || null
+    }));
+    return;
+  }
   if (!Array.isArray(request.calls) || request.calls.length < 2 || request.calls.length > 5) {
     throw new Error("Execution bridge requires 2–5 calls in one atomic batch.");
   }
