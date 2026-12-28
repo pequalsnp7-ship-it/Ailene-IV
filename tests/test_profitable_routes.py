@@ -48,10 +48,10 @@ def test_all_1000_route_lanes_are_evaluated_and_profitable_route_ranks_first():
     assert ranked[0].eligible
     assert ranked[0].net_profit_usd >= MIN_NET_PROFIT_USD
     assert ranked[1].pruned
-    assert ranked[1].reason == "projected net profit below $25 floor after venue fees, slippage, and gas"
+    assert ranked[1].reason == "projected net profit is not positive after venue fees, slippage, and gas"
 
 
-def test_eigenspace_never_rescues_a_route_below_25_dollars():
+def test_eigenspace_never_rescues_a_losing_route():
     lanes = make_lanes()
     lanes[0] = RouteLane(0, route_request("100.5"), (1.0, 0.0))
     lanes[1] = RouteLane(1, route_request("103"), (0.0, 1.0))
@@ -66,14 +66,14 @@ def test_profitable_route_scan_requires_exactly_1000_lanes():
         scan_profitable_routes(make_lanes()[:999], ((1.0, 0.0),))
 
 
-def test_profit_floor_cannot_be_configured_below_25():
-    with pytest.raises(ValueError, match="cannot be lower than"):
-        scan_profitable_routes(
-            make_lanes(), ((1.0, 0.0),), min_net_profit_usd=Decimal("1")
-        )
+def test_no_fixed_25_dollar_minimum_is_enforced():
+    ranked = scan_profitable_routes(
+        make_lanes(), ((1.0, 0.0),), min_net_profit_usd=Decimal("1")
+    )
+    assert ranked[0].eligible
 
 
-def test_gas_diagnostic_does_not_prune_a_route_at_the_25_dollar_floor():
+def test_actual_gas_cost_is_included_without_a_25_dollar_floor():
     lanes = make_lanes()
     lanes[0] = RouteLane(0, route_request("100.56"), (1.0, 0.0))
     ranked = scan_profitable_routes(lanes, ((1.0, 0.0),))
