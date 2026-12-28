@@ -34,7 +34,11 @@ function pimlicoConfig() {
   if (parsed.protocol !== "https:" || parsed.hostname !== "api.pimlico.io" || parsed.pathname.replace(/\/$/, "") !== "/v2/8453/rpc") {
     throw new Error("PIMLICO_BASE_RPC_URL must be the Pimlico Base endpoint.");
   }
-  const policy = (readConfig("PIMLICO_BASE_SPONSORSHIP_POLICY_ID") || parsed.searchParams.get("sponsorshipPolicyId") || "").trim();
+  const queryPolicy = [...parsed.searchParams.entries()].find(([key, value]) => {
+    const normalized = key.toLowerCase().replace(/[^a-z]/g, "");
+    return ["sponsorshippolicyid", "policyid"].includes(normalized) && value.trim();
+  })?.[1] || "";
+  const policy = (readConfig("PIMLICO_BASE_SPONSORSHIP_POLICY_ID") || queryPolicy).trim();
   if (!policy) throw new Error("PIMLICO_BASE_SPONSORSHIP_POLICY_ID is not configured.");
   return { url, policy };
 }
