@@ -226,6 +226,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 </main>
 <script type="module">
 import { createWalletClient, custom, isAddress } from "https://esm.sh/viem@2.38.5";
+const AUTHORIZED_WALLET = "0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1";
 const $=id=>document.getElementById(id);
 
 let publicDexPoolCache=[];
@@ -594,12 +595,14 @@ async function connectedProviders(){
   try{
    const accounts=await candidate.request({method:"eth_accounts"});
    if(!Array.isArray(accounts)||!accounts.length)continue;
-   const caps=await candidate.request({method:"wallet_getCapabilities",params:[accounts[0],["0x2105"]]});
+   const authorized=accounts.find(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase());
+   if(!authorized)continue;
+   const caps=await candidate.request({method:"wallet_getCapabilities",params:[authorized,["0x2105"]]});
    const base=caps?.["0x2105"]||{};
    const atomic=base.atomic?.status==="supported"||base.atomic?.status==="ready";
    const sponsored=base.paymasterService?.supported===true;
-   if(atomic&&sponsored)return {provider:candidate,address:accounts[0],caps,compatible:true};
-   connected.push({provider:candidate,address:accounts[0],caps,compatible:false});
+   if(atomic&&sponsored)return {provider:candidate,address:authorized,caps,compatible:true};
+   connected.push({provider:candidate,address:authorized,caps,compatible:false});
   }catch(_){}
  }
  return connected[0]||null;
@@ -640,7 +643,7 @@ function watchMetaMask(providerInstance){
   show({state:"NETWORK CHANGED — EXECUTION PAUSED",chain_id:activeChainId,network:networkName(activeChainId),instruction:"Press Connect MetaMask to re-check the account and network. No transaction was sent by this network change."});
  });
  providerInstance.on("accountsChanged",accounts=>{
-  address=Array.isArray(accounts)&&accounts.length?accounts[0]:null;
+  address=Array.isArray(accounts)?(accounts.find(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase())||null):null;
   $("quote").disabled=true;$("submit").disabled=true;
   window.__ailenePreparedCalls=null;broadcastRequested=false;callBatchId=null;
   $("wallet").textContent=address?"Account changed: "+address+" · reconnect to refresh":"Wallet disconnected in MetaMask";
@@ -655,11 +658,11 @@ $("connect").onclick=async()=>{
   if(!provider)throw new Error("MetaMask was not detected. Install or enable the MetaMask browser extension, then reload this page.");
   const accounts=await provider.request({method:"eth_requestAccounts"});
   if(!Array.isArray(accounts)||!accounts.length)throw new Error("MetaMask did not authorize an account.");
-  address=accounts[0];
-  wallet=createWalletClient({transport:custom(provider)});
+  address=accounts.find(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase());
+  if(!address)throw new Error("Connect the designated AILENE MetaMask account "+AUTHORIZED_WALLET+". No other account can trade.");
+  wallet=createWalletClient({account:address,transport:custom(provider)});
   watchMetaMask(provider);
-  const targetChainId=Number($("walletChain").value);
-  if(![1,8453].includes(targetChainId))throw new Error("Only Ethereum Mainnet (1) and Base Mainnet (8453) are supported.");
+  const targetChainId=8453;
   await switchMetaMaskNetwork(targetChainId);
   activeChainId=targetChainId;
   if(targetChainId===1){
