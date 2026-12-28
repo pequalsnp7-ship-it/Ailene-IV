@@ -1410,8 +1410,8 @@ def m311_rank(request: M311RankRequest):
 @app.post("/api/m311/profitable-routes")
 def m311_profitable_routes(request: ProfitableRouteScanRequest):
     """Run 1,000 independent quote-pair lanes through net-profit pruning and M-311 ranking."""
-    if len(request.lanes) != ROUTE_LANE_COUNT:
-        raise HTTPException(status_code=422, detail=f"Exactly {ROUTE_LANE_COUNT} route lanes are required.")
+    if not 1 <= len(request.lanes) <= ROUTE_LANE_COUNT:
+        raise HTTPException(status_code=422, detail=f"Between 1 and {ROUTE_LANE_COUNT} route lanes are required.")
     try:
         lanes = [
             RouteLane(item.lane_id, item.request, tuple(item.eigenvector))
