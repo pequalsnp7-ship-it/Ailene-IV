@@ -2,7 +2,7 @@
 
 AILENE IV combines Base market discovery, M-311 route ranking, Uniswap live quote construction, Pimlico paymaster proxying, and a wallet-mediated execution console.
 
-> **Deployment status:** the Render live console deploys from `feature/receipt-cost-measurement`. The Base (8453) execution path now includes a server-side EIP-7702 / ERC-4337 bridge using the audited `Simple7702Account` implementation, EntryPoint 0.8, and Pimlico sponsorship. The engine can submit an atomic cross-DEX UserOperation from the designated EOA after live route and cost checks.
+> **Deployment status:** the Render live console deploys from `feature/receipt-cost-measurement`. The Base (8453) execution path now includes a server-side EIP-7702 / ERC-4337 bridge using the documented `Simple7702Account` implementation, EntryPoint 0.8, and Pimlico sponsorship. The engine can submit an atomic cross-DEX UserOperation from the designated EOA after live route and cost checks.
 
 - Base read-only quote coverage: Sushi API v7, Uniswap V3/V4 Trading API, PancakeSwap Smart Router, plus optional Aerodrome Swap API through `AERODROME_QUOTE_API_URL`. The UI prioritizes WETH/cbBTC, WETH/FAI and WETH/OVPP, includes USDC/AERO and custom Base token contracts, and can load any discovered pool pair after reading both ERC-20 decimals from Base RPC. The public pool board searches WETH, cbBTC, AERO, USDC, FAI and OVPP and filters by discovered DEX venue. Quote comparisons never submit transactions; public DexScreener pool discovery remains indicative, not executable.
 
