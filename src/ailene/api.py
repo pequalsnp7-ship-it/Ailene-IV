@@ -1454,6 +1454,101 @@ async def live_execute(
         }
 
 
+# Provider-neutral agent bridge: one authenticated REST contract for ChatGPT,
+# Gemini, and any client that supports OpenAPI/function calling.
+_AGENT_OPENAPI = {
+    "openapi": "3.1.0",
+    "info": {
+        "title": "AILENE IV Agent Bridge",
+        "version": "1.0.0",
+        "description": "Authenticated Base USDC/WETH quote and execution interface. Live execution submits a real on-chain UserOperation."
+    },
+    "servers": [{"url": "https://ailene-iv-live-console.onrender.com"}],
+    "security": [{"BearerOperator": []}],
+    "paths": {
+        "/api/agent/v1/status": {
+            "get": {
+                "operationId": "getAileneStatus",
+                "summary": "Get Base execution status",
+                "parameters": [{"name": "chain_id", "in": "query", "required": False,
+                                "schema": {"type": "integer", "default": 8453}}],
+                "responses": {"200": {"description": "Current execution status"}}
+            }
+        },
+        "/api/agent/v1/quote": {
+            "post": {
+                "operationId": "getAileneLiveQuote",
+                "summary": "Get a live Base USDC/WETH quote without submitting a trade",
+                "requestBody": {"required": True, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/LiveSwapRequest"}
+                }}},
+                "responses": {"200": {"description": "Live quote and market reference"}}
+            }
+        },
+        "/api/agent/v1/execute": {
+            "post": {
+                "operationId": "executeAileneTrade",
+                "summary": "Execute one Base USDC/WETH arbitrage cycle and wait for its receipt",
+                "description": "This submits a real transaction when eligible. The server enforces its configured owner, sponsorship, route, slippage, and $5,000,000 hard notional cap. A confirmed response includes a transaction hash.",
+                "requestBody": {"required": True, "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/LiveSwapRequest"}
+                }}},
+                "responses": {
+                    "200": {"description": "Execution result, including confirmed receipt when successful"},
+                    "409": {"description": "An execution cycle is already in flight"},
+                    "422": {"description": "Request or route is not eligible"}
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "BearerOperator": {"type": "http", "scheme": "bearer", "bearerFormat": "Operator token"}
+        },
+        "schemas": {
+            "LiveSwapRequest": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["wallet_address"],
+                "properties": {
+                    "wallet_address": {"type": "string", "description": "Authorized AILENE owner wallet address"},
+                    "chain_id": {"type": "integer", "default": 8453, "const": 8453},
+                    "amount_usdc": {"type": "string", "default": "5", "description": "USDC amount in human units"},
+                    "token_out": {"type": "string", "default": WETH_BASE, "description": "Base WETH contract address"}
+                }
+            }
+        }
+    }
+}
+
+
+@app.get("/api/agent/openapi.json", include_in_schema=False)
+def agent_openapi():
+    """Public machine-readable contract for ChatGPT Actions and Gemini function calling."""
+    return _AGENT_OPENAPI
+
+
+@app.get("/api/agent/v1/status", include_in_schema=False)
+async def agent_status(chain_id: int = Query(default=8453),
+                       authorization: str | None = Header(default=None)):
+    _operator(authorization, chain_id)
+    return await live_status(chain_id)
+
+
+@app.post("/api/agent/v1/quote", include_in_schema=False)
+async def agent_quote(request: LiveSwapRequest,
+                      authorization: str | None = Header(default=None)):
+    _operator(authorization, request.chain_id)
+    return await live_quote(request, authorization)
+
+
+@app.post("/api/agent/v1/execute", include_in_schema=False)
+async def agent_execute(request: LiveSwapRequest,
+                        authorization: str | None = Header(default=None)):
+    _operator(authorization, request.chain_id)
+    return await live_execute(request, authorization)
+
+
 @app.post("/api/m311/rank")
 def m311_rank(request: M311RankRequest):
     """Rank all 1,000 M-311 lanes using exact pruning and eigenspace participation."""
