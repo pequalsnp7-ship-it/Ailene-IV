@@ -37,6 +37,7 @@ from .live import (
     validate_amount_usdc,
     verify_paymaster_proxy_token,
     require_live_configuration,
+    metamask_signer_status,
 )
 
 app = FastAPI(title="AILENE IV API", version="0.2.0", description="Live-market arbitrage and wallet execution API")
@@ -216,6 +217,7 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         "chain": config["name"],
         "chain_id": chain_id,
         "operator_token_required": True,
+        "server_signer": metamask_signer_status(),
         "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
         "sponsorship_policy_id": pimlico_policy_id(chain_id) or None,
     }
