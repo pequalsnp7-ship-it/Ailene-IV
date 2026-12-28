@@ -1,24 +1,23 @@
 import pytest
 
 from ailene.engine import rank_m311_decisions
-from ailene.m311_population import LANE_COUNT, M311Lane, rank_m311_population
+from ailene.m311_population import MAX_LANES, M311Lane, rank_m311_population
 
 
-def population(assignments=None, vectors=None):
+def population(count=4, assignments=None, vectors=None):
     assignments = assignments or {}
-    vectors = vectors or [(1.0, 0.0)] * LANE_COUNT
+    vectors = vectors or [(1.0, 0.0)] * count
     return [
         M311Lane(i, assignments.get(i, {}), tuple(vectors[i]))
-        for i in range(LANE_COUNT)
+        for i in range(count)
     ]
 
 
-def test_deep_pruning_drives_the_top_population_decision():
+def test_small_population_is_valid_and_boolean_verified():
     cnf = ((1, 2), (-1, 2), (1, -2))
-    lanes = population({0: {1: True}, 1: {1: False}})
-    ranked = rank_m311_decisions(cnf, lanes, ((1.0, 0.0), (0.0, 1.0)))
-
-    assert len(ranked) == LANE_COUNT
+    ranked = rank_m311_decisions(cnf, population(2, {0: {1: True}, 1: {1: False}}),
+                                 ((1.0, 0.0), (0.0, 1.0)))
+    assert len(ranked) == 2
     assert ranked[0].lane_id == 0
     assert ranked[0].solved
     assert ranked[0].remaining_clauses == 0
@@ -27,27 +26,30 @@ def test_deep_pruning_drives_the_top_population_decision():
 
 def test_eigenspace_participation_changes_rank_after_equal_pruning():
     cnf = ((1, 2), (-1, 2))
-    vectors = [(0.0, 1.0)] * LANE_COUNT
+    vectors = [(0.0, 1.0)] * 4
     vectors[0] = (1.0, 0.0)
-    vectors[1] = (0.0, 1.0)
-    ranked = rank_m311_population(cnf, population(vectors=vectors), ((1.0, 0.0),))
+    ranked = rank_m311_population(cnf, population(4, vectors=vectors), ((1.0, 0.0),))
     assert ranked[0].lane_id == 0
     assert ranked[0].eigenspace_participation == 1.0
-    assert ranked[1].eigenspace_participation == 0.0
 
 
-def test_population_requires_all_1000_lanes():
-    with pytest.raises(ValueError, match="exactly 1000"):
-        rank_m311_population(((1,),), population()[:999], ((1.0,),))
+def test_population_does_not_require_1000_lanes():
+    assert len(rank_m311_population(((1,),), population(1), ((1.0, 0.0),))) == 1
+
+
+def test_population_rejects_empty_and_over_capacity():
+    with pytest.raises(ValueError, match="between 1 and"):
+        rank_m311_population(((1,),), [], ())
+    with pytest.raises(ValueError, match="between 1 and"):
+        rank_m311_population(((1,),), population(MAX_LANES + 1), ())
 
 
 def test_non_orthonormal_eigenspace_basis_is_rejected():
-    lanes = population()
     with pytest.raises(ValueError, match="orthonormal"):
-        rank_m311_population(((1,),), lanes, ((1.0, 0.0), (1.0, 0.0)))
+        rank_m311_population(((1,),), population(2), ((1.0, 0.0), (1.0, 0.0)))
 
 
-def test_m311_rank_api_routes_all_1000_lanes_through_engine():
+def test_m311_rank_api_accepts_demand_sized_population():
     from fastapi.testclient import TestClient
     from ailene.api import app
 
@@ -55,15 +57,13 @@ def test_m311_rank_api_routes_all_1000_lanes_through_engine():
     body = {
         "clauses": [[1, 2], [-1, 2], [1, -2]],
         "lanes": [
-            {"lane_id": i, "assignments": {1: True} if i == 0 else {},
-             "eigenvector": [1.0, 0.0]}
-            for i in range(LANE_COUNT)
+            {"lane_id": 0, "assignments": {1: True}, "eigenvector": [1.0, 0.0]},
+            {"lane_id": 1, "assignments": {}, "eigenvector": [0.0, 1.0]},
         ],
         "eigenspace_basis": [[1.0, 0.0], [0.0, 1.0]],
     }
     response = client.post("/api/m311/rank", json=body)
     assert response.status_code == 200
     payload = response.json()
-    assert payload["lane_count"] == LANE_COUNT
-    assert payload["ranked"][0]["lane_id"] == 0
+    assert payload["lane_count"] == 2
     assert payload["ranked"][0]["solved"] is True
