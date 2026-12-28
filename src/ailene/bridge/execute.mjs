@@ -10,18 +10,23 @@ import { createPimlicoClient } from "permissionless/clients/pimlico";
 const IMPLEMENTATION = "0xe6Cae83BdE06E4c305530e199D7217f42808555B";
 const AUTHORIZED_WALLET = "0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1";
 
+function readConfig(name) {
+  const direct = (process.env[name] || "").trim();
+  if (direct) return direct;
+  const file = (process.env[name + "_FILE"] || `/etc/secrets/${name}`).trim();
+  try { return fs.readFileSync(file, "utf8").trim(); } catch { return ""; }
+}
+
 function readSecret() {
-  const direct = (process.env.METAMASK_PRIVATE_KEY || "").trim();
-  if (direct) return direct.startsWith("0x") ? direct : "0x" + direct;
-  const file = (process.env.METAMASK_PRIVATE_KEY_FILE || "/etc/secrets/METAMASK_PRIVATE_KEY").trim();
-  const value = fs.readFileSync(file, "utf8").trim();
+  const value = readConfig("METAMASK_PRIVATE_KEY");
+  if (!value) throw new Error("MetaMask signing key file is not mounted.");
   return value.startsWith("0x") ? value : "0x" + value;
 }
 
 function pimlicoConfig() {
-  let url = (process.env.PIMLICO_BASE_RPC_URL || "").trim();
+  let url = readConfig("PIMLICO_BASE_RPC_URL");
   if (!url) {
-    const key = (process.env.PIMLICO_API_KEY || "").trim();
+    const key = readConfig("PIMLICO_API_KEY");
     if (!key) throw new Error("Pimlico Base RPC credentials are not configured.");
     url = `https://api.pimlico.io/v2/8453/rpc?apikey=${key}`;
   }
@@ -29,7 +34,7 @@ function pimlicoConfig() {
   if (parsed.protocol !== "https:" || parsed.hostname !== "api.pimlico.io" || parsed.pathname.replace(/\/$/, "") !== "/v2/8453/rpc") {
     throw new Error("PIMLICO_BASE_RPC_URL must be the Pimlico Base endpoint.");
   }
-  const policy = (process.env.PIMLICO_BASE_SPONSORSHIP_POLICY_ID || parsed.searchParams.get("sponsorshipPolicyId") || "").trim();
+  const policy = (readConfig("PIMLICO_BASE_SPONSORSHIP_POLICY_ID") || parsed.searchParams.get("sponsorshipPolicyId") || "").trim();
   if (!policy) throw new Error("PIMLICO_BASE_SPONSORSHIP_POLICY_ID is not configured.");
   return { url, policy };
 }
