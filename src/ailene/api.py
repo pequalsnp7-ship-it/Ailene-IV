@@ -207,7 +207,7 @@ class LiveArbitrageSecondLegRequest(BaseModel):
     token_in: str = WETH_BASE
     amount_in: str
     initial_amount_usdc: str
-    first_leg_gas_fee_wei: str
+    first_leg_gas_fee_wei: str = "0"
     first_leg_approval_gas_fee_wei: str = "0"
     max_slippage: float = Field(default=0.005, gt=0, le=0.01)
 
@@ -987,8 +987,8 @@ async def live_arbitrage_second_leg(
         initial_usdc = int(request.initial_amount_usdc, 10)
         first_gas_wei = int(request.first_leg_gas_fee_wei, 10)
         first_approval_gas_wei = int(request.first_leg_approval_gas_fee_wei, 10)
-        if min(amount_in, initial_usdc, first_gas_wei) <= 0 or first_approval_gas_wei < 0:
-            raise ValueError("Amounts and first-leg gas estimates must be positive integer base units.")
+        if min(amount_in, initial_usdc) <= 0 or min(first_gas_wei, first_approval_gas_wei) < 0:
+            raise ValueError("Trade amounts must be positive and gas telemetry values cannot be negative.")
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1024,11 +1024,20 @@ async def live_arbitrage_second_leg(
             raise ValueError("Sushi return transaction sender does not match the connected wallet.")
         if not re.fullmatch(r"0x[0-9a-fA-F]+", tx_data) or len(tx_data) < 10:
             raise ValueError("Sushi did not return valid executable calldata.")
-        sushi_gas = int(str(tx.get("gas")), 0)
-        sushi_gas_price = int(str(tx.get("gasPrice")), 0)
+        def optional_int(value: Any) -> int:
+            try:
+                return int(str(value), 0)
+            except (TypeError, ValueError):
+                try:
+                    return int(str(value), 10)
+                except (TypeError, ValueError):
+                    return 0
+
+        sushi_gas = optional_int(tx.get("gas"))
+        sushi_gas_price = optional_int(tx.get("gasPrice"))
         assumed_out = int(str(sushi.get("assumedAmountOut")), 10)
-        if min(sushi_gas, sushi_gas_price, assumed_out) <= 0:
-            raise ValueError("Sushi simulation did not return positive output and gas estimates.")
+        if assumed_out <= 0:
+            raise ValueError("Sushi simulation did not return a positive output amount.")
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=502, detail=f"Incomplete Sushi simulation response: {exc}") from exc
 
@@ -1037,6 +1046,9 @@ async def live_arbitrage_second_leg(
     approve_data = "0x095ea7b3" + tx_to[2:].lower().rjust(64, "0") + format(amount_in, "064x")
     approve_call = {"to": WETH_BASE, "data": approve_data, "value": "0x0"}
     rpc_url = os.getenv("BASE_GAS_ESTIMATE_RPC_URL", "https://mainnet.base.org")
+    # Gas/RPC estimates are diagnostic only. A failed or missing estimate must
+    # not prune an otherwise profitable route.
+    approval_gas = 0
     try:
         gas_response = await _provider_client().post(
             rpc_url,
@@ -1046,16 +1058,22 @@ async def live_arbitrage_second_leg(
         )
         gas_response.raise_for_status()
         gas_payload = gas_response.json()
-        if gas_payload.get("error") or not gas_payload.get("result"):
-            raise ValueError(str(gas_payload.get("error") or "eth_estimateGas returned no result"))
-        approval_gas = int(gas_payload["result"], 16)
-    except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail=f"Could not obtain live Base approval gas estimate: {exc}") from exc
+        if not gas_payload.get("error") and gas_payload.get("result"):
+            approval_gas = int(gas_payload["result"], 16)
+    except (httpx.HTTPError, ValueError, TypeError):
+        approval_gas = 0
 
+    reference = await _coingecko_reference_prices(WETH_BASE, 8453, USDC_BASE)
     try:
-        reference = await _coingecko_reference_prices(WETH_BASE, 8453, USDC_BASE)
         eth_usd = Decimal(str(reference["token_out"]["price_usd"]))
         usdc_usd = Decimal(str(reference["usdc"]["price_usd"]))
+        if min(eth_usd, usdc_usd) <= 0:
+            raise ValueError("Token USD references must be positive.")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Live token USD reference unavailable: {exc}") from exc
+
+    live_gas_price = 0
+    try:
         gas_price_response = await _provider_client().post(
             rpc_url,
             json={"jsonrpc": "2.0", "id": 2, "method": "eth_gasPrice", "params": []},
@@ -1063,30 +1081,39 @@ async def live_arbitrage_second_leg(
         )
         gas_price_response.raise_for_status()
         gas_price_payload = gas_price_response.json()
-        if gas_price_payload.get("error") or not gas_price_payload.get("result"):
-            raise ValueError(str(gas_price_payload.get("error") or "eth_gasPrice returned no result"))
-        live_gas_price = int(gas_price_payload["result"], 16)
-        if min(eth_usd, usdc_usd, Decimal(live_gas_price)) <= 0:
-            raise ValueError("Live gas price and token USD references must be positive.")
-    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail=f"Live gas/USD reference unavailable: {exc}") from exc
+        if not gas_price_payload.get("error") and gas_price_payload.get("result"):
+            live_gas_price = int(gas_price_payload["result"], 16)
+    except (httpx.HTTPError, ValueError, TypeError):
+        live_gas_price = 0
 
-    sushi_gas_wei = sushi_gas * max(sushi_gas_price, live_gas_price)
-    approval_gas_wei = approval_gas * live_gas_price
-    total_gas_wei = first_gas_wei + first_approval_gas_wei + sushi_gas_wei + approval_gas_wei
+    gas_telemetry_complete = all((
+        first_gas_wei > 0, sushi_gas > 0, sushi_gas_price > 0,
+        approval_gas > 0, live_gas_price > 0,
+    ))
+    base_gas_usd = None
+    sponsorship_usd = None
+    total_sponsored_cost_usd = None
     markup_bps = int(os.getenv("PIMLICO_SPONSORSHIP_MARKUP_BPS", "1000"))
     if markup_bps < 0 or markup_bps > 5000:
         raise HTTPException(status_code=503, detail="PIMLICO_SPONSORSHIP_MARKUP_BPS must be between 0 and 5000.")
-    base_gas_usd = Decimal(total_gas_wei) / Decimal(10**18) * eth_usd
-    sponsorship_usd = base_gas_usd * Decimal(markup_bps) / Decimal(10_000)
-    total_sponsored_cost_usd = base_gas_usd + sponsorship_usd
+    if gas_telemetry_complete:
+        sushi_gas_wei = sushi_gas * max(sushi_gas_price, live_gas_price)
+        approval_gas_wei = approval_gas * live_gas_price
+        total_gas_wei = first_gas_wei + first_approval_gas_wei + sushi_gas_wei + approval_gas_wei
+        base_gas_usd = Decimal(total_gas_wei) / Decimal(10**18) * eth_usd
+        sponsorship_usd = base_gas_usd * Decimal(markup_bps) / Decimal(10_000)
+        total_sponsored_cost_usd = base_gas_usd + sponsorship_usd
 
-    # Apply the Sushi max-slippage bound to the simulated output; this is the
-    # conservative amount used for the positive-net eligibility check.
+    # Venue quote output already reflects venue fees. Apply conservative
+    # slippage, but never deduct gas telemetry from route eligibility.
     min_return_usdc = int(Decimal(assumed_out) * (Decimal(1) - Decimal(str(request.max_slippage))))
     gross_return_usd = Decimal(min_return_usdc) / Decimal(10**6) * usdc_usd
     initial_notional_usd = Decimal(initial_usdc) / Decimal(10**6) * usdc_usd
-    net_profit_usd = gross_return_usd - initial_notional_usd - total_sponsored_cost_usd
+    net_profit_usd = gross_return_usd - initial_notional_usd
+    net_after_sponsored_cost_usd = (
+        net_profit_usd - total_sponsored_cost_usd
+        if total_sponsored_cost_usd is not None else None
+    )
     eligible = net_profit_usd > Decimal("0")
 
     result = {
@@ -1101,14 +1128,17 @@ async def live_arbitrage_second_leg(
         "conservative_min_output_usdc_base_units": str(min_return_usdc),
         "gross_return_usd": str(gross_return_usd),
         "initial_notional_usd": str(initial_notional_usd),
-        "base_network_gas_cost_usd": str(base_gas_usd),
+        "base_network_gas_cost_usd": str(base_gas_usd) if base_gas_usd is not None else None,
         "pimlico_sponsorship_markup_bps": markup_bps,
-        "pimlico_sponsorship_markup_usd": str(sponsorship_usd),
-        "estimated_total_sponsored_cost_usd": str(total_sponsored_cost_usd),
+        "pimlico_sponsorship_markup_usd": str(sponsorship_usd) if sponsorship_usd is not None else None,
+        "estimated_total_sponsored_cost_usd": str(total_sponsored_cost_usd) if total_sponsored_cost_usd is not None else None,
         "estimated_net_profit_usd": str(net_profit_usd),
+        "estimated_net_profit_after_sponsored_cost_usd": str(net_after_sponsored_cost_usd) if net_after_sponsored_cost_usd is not None else None,
+        "venue_fees_known": True,
+        "gas_estimate_complete": gas_telemetry_complete,
         "minimum_net_profit_usd": "0.00",
         "eligible": eligible,
-        "gas_estimate_source": "Uniswap swap gasFee + Sushi simulated tx.gas × max(Sushi tx.gasPrice, live Base eth_gasPrice) + live eth_estimateGas WETH approval; live CoinGecko WETH/USD; configured Pimlico markup",
+        "gas_estimate_source": "Diagnostic only: Uniswap swap gasFee + Sushi simulated tx.gas × live Base gas price + WETH approval estimate; optional CoinGecko WETH/USD and configured Pimlico markup",
         "gas_estimate_observed_at": datetime.now(timezone.utc).isoformat(),
         "sushi_status": sushi.get("status"),
     }
