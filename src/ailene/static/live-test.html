@@ -123,14 +123,15 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <section class="hero"><div><div class="eyebrow">ASHLYNN NSIS · M-311 AUTONOMOUS PROOF ENGINE</div><h1>Mission control<br>for live liquidity.</h1><p class="hero-copy">Base-chain cross-DEX intelligence, live route telemetry and independently verifiable execution receipts. Market discovery is separated from executable quotes; only confirmed wallet receipts enter the archive.</p><p class="hero-copy">WETH · cbBTC · AERO · USDC · DEX-native assets · Uniswap · Aerodrome · Sushi</p></div><div class="hero-aside"><strong>AILENE IV / FLIGHT SYSTEMS</strong>BASE MAINNET · CHAIN 8453<br>LIVE FEEDS · ROUTE CONTROL · RECEIPT ARCHIVE<br><span>M-311 · CHANNEL 37 · MISSION STATUS</span></div></section>
 
 <section class="panel" id="employeeControl" style="margin:18px 0;border-color:#34718e">
- <div class="panel-head"><h2><span class="live-dot"></span>Employee route control</h2><span class="mono" id="engineState">STOPPED</span></div>
- <p class="small">START continuously refreshes the Base USDC→WETH→USDC route and submits eligible atomic batches through the connected smart wallet. Every batch still requires that wallet's authorization. STOP prevents the next submission; an already accepted batch continues receipt monitoring.</p>
+ <div class="panel-head"><h2><span class="live-dot"></span>AILENE IV · Base execution control</h2><span class="mono" id="engineState">STOPPED · UI v2</span></div>
+ <p class="small">Base Mainnet only · Chain ID 8453. START verifies the connected account, smart-wallet atomic batch support, Pimlico paymaster capability, server configuration and a fresh positive-net route before requesting wallet authorization. A normal MetaMask EOA without smart-account capabilities will not pass this check.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-  <button id="employeeConnect" type="button">Connect wallet</button>
-  <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">START ENGINE</button>
+  <button id="employeeConnect" type="button">1 · CONNECT BASE WALLET</button>
+  <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">2 · START ENGINE</button>
   <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
  </div>
- <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Ready state: connect the Base smart wallet and complete operator setup once.</p>
+ <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">UI v2 loaded. Connect the designated Base smart account; the page will report which exact capability is missing.</p>
+ <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
 </section>
 
 <section id="marketFloor">
