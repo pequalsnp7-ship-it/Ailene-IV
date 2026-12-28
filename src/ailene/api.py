@@ -84,16 +84,32 @@ def _valid_session(request: Request) -> bool:
 
 @app.middleware("http")
 async def require_operator_session(request: Request, call_next):
+    """Enforce the smoke-screen session and inject Render's operator secret server-side."""
     path = request.url.path
     protected = path.startswith("/api/live/") and path != "/api/live/status"
     protected = protected or path == "/api/market/stream"
-    if protected and _valid_session(request):
-        token = config_value("LIVE_OPERATOR_TOKEN")
-        if token:
-            headers = list(request.scope.get("headers", []))
-            headers = [(k, v) for k, v in headers if k.lower() != b"authorization"]
-            headers.append((b"authorization", ("Bearer " + token).encode()))
-            request.scope["headers"] = headers
+    if not protected:
+        return await call_next(request)
+
+    if not _valid_session(request):
+        return JSONResponse(
+            {"detail": "AILENE session required or expired. Sign in with the access password."},
+            status_code=401,
+        )
+
+    # The browser never supplies or receives LIVE_OPERATOR_TOKEN. Resolve it from
+    # Render's environment/Secret File on the server for every protected request.
+    token = config_value("LIVE_OPERATOR_TOKEN")
+    if len(token) < 32 or token == "replace-with-a-long-random-secret":
+        return JSONResponse(
+            {"detail": "Server-side operator authorization is not configured in Render."},
+            status_code=503,
+        )
+
+    headers = list(request.scope.get("headers", []))
+    headers = [(k, v) for k, v in headers if k.lower() != b"authorization"]
+    headers.append((b"authorization", ("Bearer " + token).encode()))
+    request.scope["headers"] = headers
     return await call_next(request)
 
 # Shared HTTP/2 keep-alive pool reduces repeated TLS setup on quote refreshes.
