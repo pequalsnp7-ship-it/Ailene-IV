@@ -273,7 +273,7 @@ def live_status() -> dict[str, Any]:
         "configured": not missing,
         "missing_configuration": missing,
         "state": "ready" if not missing else "configuration_required",
-        "chain": "Ethereum Mainnet",
+        "chain": "Base",
         "operator_token_required": True,
         "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID") or None,
     }
@@ -290,9 +290,9 @@ async def live_check_approval(
         "walletAddress": wallet,
         "token": USDC_MAINNET,
         "amount": amount,
-        "chainId": 1,
+        "chainId": 8453,
         "tokenOut": token_out,
-        "tokenOutChainId": 1,
+        "tokenOutChainId": 8453,
     }
     try:
         result = await _uniswap_post_pooled("check_approval", payload)
@@ -323,7 +323,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         headers["x-cg-demo-api-key"] = demo_key
     client = _provider_client()
     response = await client.get(
-            f"{base}/simple/token_price/ethereum",
+            f"{base}/simple/token_price/base",
             params=params,
         headers=headers,
     )
@@ -337,7 +337,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         )
     return {
         "provider": "CoinGecko",
-        "chain": "ethereum",
+        "chain": "base",
         "vs_currency": "usd",
         "usdc": {
             "price_usd": usdc["usd"],
@@ -363,8 +363,8 @@ async def live_quote(
     payload = {
         "type": "EXACT_INPUT",
         "amount": amount,
-        "tokenInChainId": 1,
-        "tokenOutChainId": 1,
+        "tokenInChainId": 8453,
+        "tokenOutChainId": 8453,
         "tokenIn": USDC_MAINNET,
         "tokenOut": token_out,
         "swapper": wallet,
@@ -409,8 +409,8 @@ async def market_stream(
                 payload = {
                     "type": "EXACT_INPUT",
                     "amount": amount,
-                    "tokenInChainId": 1,
-                    "tokenOutChainId": 1,
+                    "tokenInChainId": 8453,
+                    "tokenOutChainId": 8453,
                     "tokenIn": USDC_MAINNET,
                     "tokenOut": token_out,
                     "swapper": wallet,
@@ -778,8 +778,8 @@ async def live_swap_build(
     authorization: str | None = Header(default=None),
 ):
     _operator(authorization)
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
+    if request.quote.get("chainId") not in (None, 8453):
+        raise HTTPException(status_code=422, detail="Only Base quotes are accepted.")
     payload: dict[str, Any] = {"quote": request.quote}
     if request.permit_data is not None:
         payload["permitData"] = request.permit_data

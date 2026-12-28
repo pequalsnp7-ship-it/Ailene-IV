@@ -15,10 +15,10 @@ from typing import Any
 
 import httpx
 
-USDC_MAINNET = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
-WETH_MAINNET = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+USDC_MAINNET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+WETH_MAINNET = "0x4200000000000000000000000000000000000006"
 UNISWAP_URL = "https://trade-api.gateway.uniswap.org/v1"
-PIMLICO_URL = "https://api.pimlico.io/v2/1/rpc"
+PIMLICO_URL = "https://api.pimlico.io/v2/8453/rpc"
 
 
 def pimlico_rpc_url() -> str:
@@ -26,8 +26,8 @@ def pimlico_rpc_url() -> str:
     configured = os.getenv("PIMLICO_RPC_URL", "").strip()
     if configured:
         parsed = urlparse(configured)
-        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/1/rpc":
-            raise LiveExecutionUnavailable("PIMLICO_RPC_URL must be a Pimlico Ethereum Mainnet RPC URL.")
+        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/8453/rpc":
+            raise LiveExecutionUnavailable("PIMLICO_RPC_URL must be a Pimlico Base RPC URL.")
         if not parse_qs(parsed.query).get("apikey"):
             raise LiveExecutionUnavailable("PIMLICO_RPC_URL is missing its API key.")
         return configured
@@ -99,7 +99,7 @@ def make_paymaster_proxy_token(now: int | None = None) -> tuple[int, str]:
     require_live_configuration()
     expiry = (now if now is not None else int(time.time())) + 300
     secret = os.environ["LIVE_OPERATOR_TOKEN"].encode()
-    signature = hmac.new(secret, f"ethereum-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
+    signature = hmac.new(secret, f"base-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
     return expiry, signature
 
 
@@ -107,7 +107,7 @@ def verify_paymaster_proxy_token(expiry: int, signature: str, now: int | None = 
     if expiry < (now if now is not None else int(time.time())) or expiry > (now if now is not None else int(time.time())) + 300:
         return False
     secret = os.getenv("LIVE_OPERATOR_TOKEN", "").encode()
-    expected = hmac.new(secret, f"ethereum-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
+    expected = hmac.new(secret, f"base-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
     return bool(secret) and hmac.compare_digest(signature, expected)
 
 
@@ -140,8 +140,8 @@ async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
         if not isinstance(params, list) or len(params) != 4:
             raise ValueError("ERC-7677 requests must include user operation, entry point, chain ID, and context.")
         chain_id = str(params[2]).lower()
-        if chain_id not in {"0x1", "1"}:
-            raise ValueError("Pimlico sponsorship proxy is restricted to Ethereum Mainnet (chain ID 1).")
+        if chain_id not in {"0x2105", "8453"}:
+            raise ValueError("Pimlico sponsorship proxy is restricted to Base (chain ID 8453).")
         context = params[3]
         if not isinstance(context, dict):
             raise ValueError("Pimlico sponsorship context must be an object.")

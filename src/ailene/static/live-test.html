@@ -137,11 +137,11 @@ input{border-radius:2px}
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
-<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Ethereum gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
+<p class="small">MetaMask signs and submits. Uniswap supplies the quote and transaction calldata. Pimlico pays Base gas through the configured sponsorship policy when the wallet supports EIP-7677 paymasterService. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and a separate approval in MetaMask. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label>Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label>USDC amount</label><input id="amount" value="5" inputmode="decimal">
-<label>Output token address (Ethereum mainnet)</label><input id="tokenOut" value="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2">
+<label>Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
 <section style="margin:22px 0;padding:16px;border:1px solid #52647c;border-radius:10px">
 <h2 style="font-size:1.1rem;margin:0 0 8px">Autonomous agent pool</h2>
 <label for="agentCount">Agent volume: <strong id="agentCountValue">1</strong> / 500</label>
@@ -302,7 +302,7 @@ function receiptSummary(s){
      transactionHash:hash,
      status:r.status??null,
      blockNumber:r.blockNumber??r.block_number??null,
-     explorer:hash?"https://etherscan.io/tx/"+hash:null
+     explorer:hash?"https://basescan.org/tx/"+hash:null
    };
  });
 }
@@ -317,8 +317,8 @@ $("connect").onclick=async()=>{try{
  provider=window.ethereum;wallet=createWalletClient({transport:custom(provider)});
  [address]=await wallet.requestAddresses();
  const chainId=await wallet.getChainId();
- if(chainId!==1)throw new Error("Switch MetaMask to Ethereum Mainnet (chain ID 1).");
- $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
+ if(chainId!==8453)throw new Error("Switch MetaMask to Base (chain ID 8453).");
+ $("wallet").textContent="Connected: "+address+" · Base";
  $("quote").disabled=false;
  startMarketTape();
  show("Wallet connected. No transaction has been sent.");
@@ -329,12 +329,12 @@ $("quote").onclick=async()=>{try{
  if(!address)throw new Error("Connect MetaMask first.");
  const amount=$("amount").value.trim(),tokenOut=$("tokenOut").value.trim();
  if(!isAddress(tokenOut))throw new Error("Enter a valid output token address.");
- const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x1"]]});
- const c=caps?.["0x1"]||{};
+ const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x2105"]]});
+ const c=caps?.["0x2105"]||{};
  if(c.atomic?.status!=="supported"&&c.atomic?.status!=="ready")
-   throw new Error("This MetaMask account does not report atomic wallet_sendCalls support on Ethereum. No transaction was sent.");
+   throw new Error("This MetaMask account does not report atomic wallet_sendCalls support on Base. No transaction was sent.");
  if(c.paymasterService?.supported!==true)
-   throw new Error("This connected wallet does not report EIP-7677 paymasterService support on Ethereum. Pimlico sponsorship cannot be requested through this wallet yet. No unsponsored fallback will be used.");
+   throw new Error("This connected wallet does not report EIP-7677 paymasterService support on Base. Pimlico sponsorship cannot be requested through this wallet yet. No unsponsored fallback will be used.");
  const check=await api("/api/live/check-approval",{wallet_address:address,amount_usdc:amount,token_out:tokenOut});
  approvalData=check.approval||null;
  const cancelData=check.cancel||null;
@@ -358,7 +358,7 @@ $("quote").onclick=async()=>{try{
  const q=quoteData.quote||{};
  show({
    state:"PREPARED — NOT BROADCAST",
-   wallet:address,chain:"Ethereum Mainnet",input:"USDC "+amount,
+   wallet:address,chain:"Base",input:"USDC "+amount,
    outputToken:tokenOut,routing:quoteData.routing||"Uniswap classic",
    quotedOutput:q.output?.amount||q.amountOut||q.outputAmount||"See full quote object",
    minimumOutput:q.output?.minimumAmount||q.minimumAmountOut||"See full quote object",
@@ -374,11 +374,11 @@ $("quote").onclick=async()=>{try{
 $("submit").onclick=async()=>{try{
  if(broadcastRequested)throw new Error("This call batch was already accepted by MetaMask. Do not submit it again; check the batch status or transaction receipt.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
- const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Ethereum Mainnet, requesting Pimlico gas sponsorship? MetaMask will show the final request for your approval.");
+ const approved=confirm("Broadcast this exact Uniswap swap from "+address+" on Base, requesting Pimlico gas sponsorship? MetaMask will show the final request for your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
  const sent=await provider.request({method:"wallet_sendCalls",params:[{
-   version:"2.0.0",from:address,chainId:"0x1",atomicRequired:true,
+   version:"2.0.0",from:address,chainId:"0x2105",atomicRequired:true,
    calls:window.__ailenePreparedCalls,
    capabilities:{paymasterService:{url:paymasterUrl,context:{sponsorshipPolicyId:window.__ailenePolicyId}}}
  }]});
