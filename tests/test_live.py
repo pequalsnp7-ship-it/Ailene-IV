@@ -121,3 +121,24 @@ def test_metamask_secret_file_rejects_wrong_wallet(monkeypatch, tmp_path):
     status = live.metamask_signer_status()
     assert status["configured"] is False
     assert "does not match" in status["error"]
+
+
+def test_live_configuration_reads_render_secret_files(monkeypatch, tmp_path):
+    from ailene.live import authorize_operator, live_is_configured, pimlico_rpc_url
+
+    values = {
+        "LIVE_OPERATOR_TOKEN": "operator-token-value-that-is-long-enough",
+        "UNISWAP_API_KEY": "uniswap-key",
+        "PIMLICO_API_KEY": "pimlico-key",
+        "PIMLICO_BASE_SPONSORSHIP_POLICY_ID": "sp_base_secret_file_policy",
+    }
+    for name, value in values.items():
+        monkeypatch.delenv(name, raising=False)
+        path = tmp_path / name
+        path.write_text(value, encoding="utf-8")
+        monkeypatch.setenv(name + "_FILE", str(path))
+    monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
+
+    assert pimlico_rpc_url(8453) == "https://api.pimlico.io/v2/8453/rpc?apikey=pimlico-key"
+    assert live_is_configured(8453) is True
+    authorize_operator("Bearer " + values["LIVE_OPERATOR_TOKEN"], 8453)
