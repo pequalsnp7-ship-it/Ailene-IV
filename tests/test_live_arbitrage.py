@@ -243,3 +243,43 @@ def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
     )
     assert response.status_code == 403
     assert "Human approval required" in response.json()["detail"]
+
+
+def test_high_gas_estimate_is_telemetry_and_does_not_prune_profitable_route(monkeypatch):
+    configure(monkeypatch)
+    body = payload()
+    body["first_leg_gas_fee_wei"] = "1000000000000000000"
+    response = authenticated_client().post(
+        "/api/live/arbitrage/second-leg",
+        json=body,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["eligible"] is True
+    assert Decimal(result["estimated_net_profit_usd"]) > Decimal("0")
+    assert Decimal(result["estimated_net_profit_after_sponsored_cost_usd"]) < Decimal("0")
+    assert result["gas_estimate_complete"] is True
+
+
+def test_missing_gas_estimates_remain_diagnostic_only(monkeypatch):
+    import httpx
+
+    configure(monkeypatch)
+
+    class NoGasClient(FakeClient):
+        async def post(self, url, json=None, headers=None):
+            raise httpx.ConnectError("diagnostic RPC unavailable")
+
+    monkeypatch.setattr(api, "_provider_client", lambda: NoGasClient())
+    body = payload()
+    body["first_leg_gas_fee_wei"] = "0"
+    response = authenticated_client().post(
+        "/api/live/arbitrage/second-leg",
+        json=body,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["eligible"] is True
+    assert result["estimated_net_profit_usd"] is not None
+    assert result["estimated_total_sponsored_cost_usd"] is None
+    assert result["gas_estimate_complete"] is False
