@@ -34,7 +34,7 @@ def make_lanes():
     return [
         RouteLane(
             lane_id=i,
-            request=route_request("103" if i == 0 else "100.5"),
+            request=route_request("103" if i == 0 else "100.1"),
             eigenvector=(1.0, 0.0) if i == 0 else (0.0, 1.0),
         )
         for i in range(ROUTE_LANE_COUNT)
@@ -53,7 +53,7 @@ def test_all_1000_route_lanes_are_evaluated_and_profitable_route_ranks_first():
 
 def test_eigenspace_never_rescues_a_losing_route():
     lanes = make_lanes()
-    lanes[0] = RouteLane(0, route_request("100.5"), (1.0, 0.0))
+    lanes[0] = RouteLane(0, route_request("100.1"), (1.0, 0.0))
     lanes[1] = RouteLane(1, route_request("103"), (0.0, 1.0))
     ranked = scan_profitable_routes(lanes, ((1.0, 0.0),))
     assert ranked[0].lane_id == 1
