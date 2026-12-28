@@ -69,7 +69,7 @@ def rotor_state(
     angle = pi * (1.0 - p)
     x_float = center + radius * cos(angle)
     y = float(ROOF) * sin(angle)
-    x = ROOF if p == 1.0 else Decimal(str(x_float))
+    x = START if p == 0.0 else ROOF if p == 1.0 else Decimal(str(x_float))
     router = ROUTER_START + (ROUTER_END - ROUTER_START) * Decimal(str(p))
     return RotorState(
         phase=p,
