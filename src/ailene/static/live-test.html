@@ -539,19 +539,34 @@ async function refreshServerStatus(){
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
-  window.__ailenePolicyId=status.sponsorship_policy_id||null;
   const checks=status.provider_readiness||{};
-  const checkNames=[["Uniswap API key","uniswap_api_key"],["Pimlico Base RPC","pimlico_rpc"],["Pimlico sponsorship policy","pimlico_sponsorship_policy"],["Operator authorization","operator_authorization"],["Live trading enabled","live_trading_enabled"]];
-  const checkHtml=checkNames.map(([label,key])=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0"><span>'+label+'</span><strong style="color:'+(checks[key]?'#8ff0b4':'#ffb0b7')+'">'+(checks[key]?'READY':'MISSING')+'</strong></div>').join("");
-  const readiness=$("readinessChecks");if(readiness)readiness.innerHTML='<strong>BASE MAINNET · LIVE READINESS</strong>'+checkHtml;
-  if(!status.configured){
+  const signer=status.server_signer||{};
+  const bridge=status.execution_bridge||{};
+  const rows=[
+   ["Uniswap API key",!!checks.uniswap_api_key,"CONFIGURED"],
+   ["Pimlico Base RPC URL",!!checks.pimlico_rpc,"CONFIGURED"],
+   ["Pimlico sponsorship policy ID",!!checks.pimlico_sponsorship_policy,"CONFIGURED"],
+   ["Operator authorization",!!checks.operator_authorization,"CONFIGURED"],
+   ["Live trading switch",!!checks.live_trading_enabled,"ENABLED"],
+   ["Render signer matches authorized wallet",!!signer.configured&&!!signer.matches_authorized_wallet,"VERIFIED"],
+   ["Node + npm execution bridge",!!bridge.node_available&&!!bridge.npm_available&&!!bridge.executor_script_packaged,"READY"]
+  ];
+  const checkHtml=rows.map(([label,ok,word])=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0"><span>'+label+'</span><strong style="color:'+(ok?'#8ff0b4':'#ffb0b7')+'">'+(ok?word:'MISSING / NOT READY')+'</strong></div>').join("");
+  const readiness=$("readinessChecks");
+  if(readiness)readiness.innerHTML='<strong>BASE MAINNET · SERVER READINESS</strong>'+checkHtml+'<div style="padding-top:7px;color:#f2ce8a">Pimlico paymaster acceptance is verified only by a successful sponsored UserOperation preparation/submission—not by a configured policy ID.</div>';
+  const ready=!!status.configured&&!!signer.configured&&!!signer.matches_authorized_wallet&&!!bridge.node_available&&!!bridge.npm_available&&!!bridge.executor_script_packaged;
+  $("engineStart").disabled=!ready;
+  if(!ready){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
-    instruction:"Complete the server configuration: "+(status.missing_configuration||[]).join(", ")+". No transaction has been sent."});
+    instruction:"Resolve the server readiness items shown above. No transaction has been sent."});
   }else{
-   show({state:"SERVER READY — EIP-7702 EXECUTOR",
-    instruction:"Render signer + Pimlico are configured. START ENGINE submits the atomic sponsored batch from the authorized EOA; no browser wallet connection is required."});
+   show({state:"SERVER CONFIGURATION READY — SPONSORSHIP TEST OCCURS ON EXECUTION",
+    instruction:"Server signer and execution bridge are ready. The first live execution cycle will request Pimlico sponsorship; no transaction is sent unless a profitable atomic route passes all checks."});
   }
- }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
+ }catch(error){
+  $("engineStart").disabled=true;
+  show({state:"SERVER STATUS CHECK FAILED",error:error.message});
+ }
 }
 function txCall(tx,label){
  if(!tx||!tx.to||!tx.data)throw new Error("Provider did not return complete "+label+" transaction calldata.");
