@@ -971,7 +971,7 @@ async def live_arbitrage_second_leg(
 
     The first leg is a fresh Uniswap CLASSIC swap. This endpoint quotes Sushi's
     WETH→USDC return leg, simulates it, estimates both legs plus the WETH approval,
-    and returns executable calls only when conservative net profit is positive after actual costs.
+    and returns executable calls only when conservative net profit is positive after venue fees and slippage. Gas remains diagnostic telemetry only.
     """
     _operator(authorization, request.chain_id)
     if request.chain_id != 8453:
