@@ -132,9 +132,7 @@ details.console{display:none!important}
   <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
  </div>
  <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Server execution mode. Sign in once; the server uses its protected owner key and operator authorization.</p>
- <div id="readinessChecks" class="small" role="status" aria-live="polite" style="margin-top:10px;padding:10px;border:1px solid #34465b;border-radius:8px">Checking Base server configuration…</div>
- <button id="refreshReadiness" type="button" style="margin-top:8px">REFRESH SERVER READINESS</button>
- <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
+ <p class="small">Execution prerequisites are evaluated privately by the server. Diagnostic configuration, provider, signer, and network details are not displayed in the employee dashboard.</p>
 </section>
 
 <section id="marketFloor">
@@ -541,31 +539,16 @@ async function refreshServerStatus(){
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
-  const checks=status.provider_readiness||{};
   const signer=status.server_signer||{};
   const bridge=status.execution_bridge||{};
-  const probe=status.sponsorship_probe||{};
-  const rows=[
-   ["Uniswap API key",!!checks.uniswap_api_key,"CONFIGURED"],
-   ["Pimlico Base RPC URL",!!checks.pimlico_rpc,"CONFIGURED"],
-   ["Pimlico sponsorship policy ID",!!checks.pimlico_sponsorship_policy,"CONFIGURED"],
-   ["Pimlico live paymaster response",!!probe.accepted,probe.accepted?"SPONSORSHIP ACCEPTED":String(probe.state||"NOT TESTED").replaceAll("_"," ").toUpperCase()],
-   ["Operator authorization",!!checks.operator_authorization,"CONFIGURED"],
-   ["Live trading switch",!!checks.live_trading_enabled,"ENABLED"],
-   ["Render signer matches authorized wallet",!!signer.configured&&!!signer.matches_authorized_wallet,"VERIFIED"],
-   ["Node + npm execution bridge",!!bridge.node_available&&!!bridge.npm_available&&!!bridge.executor_script_packaged,"READY"]
-  ];
-  const checkHtml=rows.map(([label,ok,word])=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0"><span>'+label+'</span><strong style="color:'+(ok?'#8ff0b4':'#ffb0b7')+'">'+(ok||label==="Pimlico live paymaster response"?word:'MISSING / NOT READY')+'</strong></div>').join("");
-  const readiness=$("readinessChecks");
-  if(readiness)readiness.innerHTML='<strong>BASE MAINNET · SERVER READINESS</strong>'+checkHtml+'<div style="padding-top:7px;color:#f2ce8a">Live probe requests final Pimlico paymaster data for a zero-value, no-op UserOperation. It is never broadcast. ACCEPTED means Pimlico returned real paymaster data under this policy.</div>';
   const ready=!!status.configured&&!!signer.configured&&!!signer.matches_authorized_wallet&&!!bridge.node_available&&!!bridge.npm_available&&!!bridge.executor_script_packaged;
   $("engineStart").disabled=!ready;
   if(!ready){
-   show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
-    instruction:"Resolve the server readiness items shown above. No transaction has been sent."});
+   show({state:"ENGINE UNAVAILABLE",
+    instruction:"Private server-side execution safeguards are not satisfied. No transaction has been sent."});
   }else{
-   show({state:"SERVER CONFIGURATION READY — LIVE SPONSORSHIP PROBE COMPLETE",
-    instruction:"Server signer and execution bridge are ready. The live sponsorship probe result is shown above. The probe does not broadcast a transaction."});
+   show({state:"ENGINE CONTROLS AVAILABLE",
+    instruction:"Private server-side safeguards passed. Execution remains subject to live route and risk checks."});
   }
  }catch(error){
   $("engineStart").disabled=true;
@@ -924,7 +907,5 @@ function stopEmployeeEngine(){
 }
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
-
-$("refreshReadiness")?.addEventListener("click",refreshServerStatus);
 refreshServerStatus();
 </script></body></html>
