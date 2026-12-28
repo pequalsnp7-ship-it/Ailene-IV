@@ -924,9 +924,10 @@ function voiceLog(speaker,message){
 function voiceSpeak(message){
  if(!("speechSynthesis" in window))return;
  window.speechSynthesis.cancel();
+ if(voiceSessionActive&&voiceRecognition){voiceRestartPending=true;try{voiceRecognition.stop();}catch(_){ }}
  const utterance=new SpeechSynthesisUtterance(message);
  utterance.rate=1;
- utterance.onend=()=>{if(voiceSessionActive&&voiceRecognition&&!voiceRestartPending){voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;try{voiceRecognition.start();}catch(_){ }},250);}};
+ utterance.onend=()=>{if(voiceSessionActive&&voiceRecognition){voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;try{voiceRecognition.start();}catch(_){ }},250);}};
  window.speechSynthesis.speak(utterance);
 }
 async function runVoiceCommand(raw){
@@ -960,7 +961,7 @@ async function runVoiceCommand(raw){
     }else answer="No eligible route was prepared. Check the quote panel for the exact reason. No transaction was submitted.";
    }
   }else if(/\b(start scanning|start agent|scan routes|autonomous scan)\b/.test(q)){
-   await startEmployeeEngine();answer="Route scanning started in human-approval mode. It will stop when it prepares an eligible route and wait for your review. It cannot sign or submit.";
+   void startEmployeeEngine();answer="Route scanning started in human-approval mode. It will stop when it prepares an eligible route and wait for your review. It cannot sign or submit.";
   }else if(/\b(approve|execute|broadcast|submit trade)\b/.test(q)){
    answer="I cannot approve or broadcast a trade by voice. Review the exact atomic calls in the console and use the connected Base wallet's approval prompt yourself.";
   }else if(/\b(fix|repair|change code|deploy)\b/.test(q)){
