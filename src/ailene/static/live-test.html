@@ -761,7 +761,7 @@ $("submit").onclick=async()=>{try{
  if(broadcastRequested)throw new Error("This call batch was already accepted by the connected wallet. Do not submit it again; check the batch status or transaction receipt.");
  if(employeeSubmitInFlight)throw new Error("A wallet authorization request is already open. Resolve that wallet prompt before starting another submission.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
- const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<=0)throw new Error("The prepared route no longer meets the $25 net-profit gate.");
+ const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<=0)throw new Error("The prepared route is no longer positive after actual costs.");
  const approved=window.__aileneAutoSubmit===true?true:confirm("Broadcast this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Estimated net profit after live gas and sponsorship: "+money(Number(route.estimated_net_profit_usd))+". The connected wallet will request your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
