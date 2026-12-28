@@ -71,7 +71,7 @@ def load_metamask_account():
             private_key = Path(secret_path).read_text(encoding="utf-8").strip()
         except (OSError, ValueError):
             raise LiveExecutionUnavailable(
-                "MetaMask signing key file is not mounted; add the METAMASK_PRIVATE_KEY Secret File."
+                "MetaMask signing key file is not mounted; add the METAMASK_PRIVATE_KEY file to Render."
             ) from None
     if private_key.startswith("0x"):
         private_key = private_key[2:]
