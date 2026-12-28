@@ -54,6 +54,19 @@ def chain_config(chain_id: int) -> dict[str, str]:
         raise LiveExecutionUnavailable("Only Ethereum Mainnet (1) and Base (8453) are enabled for live swaps.") from None
 
 
+def config_value(name: str, default: str = "") -> str:
+    """Read a setting from the environment or its Render Secret File."""
+    value = os.getenv(name, "").strip()
+    if value:
+        return value
+    path = os.getenv(f"{name}_FILE", f"/etc/secrets/{name}").strip()
+    if not path:
+        return default
+    try:
+        return Path(path).read_text(encoding="utf-8").strip() or default
+    except (OSError, ValueError):
+        return default
+
 
 def load_metamask_account():
     """Load the MetaMask EOA key from a protected env var or Render Secret File.
@@ -106,7 +119,7 @@ def metamask_signer_status() -> dict[str, Any]:
 def pimlico_rpc_url(chain_id: int = 1) -> str:
     """Resolve a chain-scoped Pimlico RPC URL without crossing sponsorship networks."""
     config = chain_config(chain_id)
-    configured = os.getenv(config["rpc_env"], "").strip()
+    configured = config_value(config["rpc_env"])
     if configured:
         parsed = urlparse(configured)
         expected_path = f"/v2/{config['pimlico_path']}/rpc"
@@ -115,7 +128,7 @@ def pimlico_rpc_url(chain_id: int = 1) -> str:
         if not parse_qs(parsed.query).get("apikey"):
             raise LiveExecutionUnavailable(f"{config['rpc_env']} is missing its API key.")
         return configured
-    api_key = os.getenv("PIMLICO_API_KEY", "").strip()
+    api_key = config_value("PIMLICO_API_KEY")
     if not api_key:
         raise LiveExecutionUnavailable("PIMLICO_API_KEY or a chain-specific Pimlico RPC URL is required.")
     return f"https://api.pimlico.io/v2/{config['pimlico_path']}/rpc?apikey={api_key}"
@@ -123,10 +136,10 @@ def pimlico_rpc_url(chain_id: int = 1) -> str:
 
 def pimlico_policy_id(chain_id: int = 1) -> str:
     config = chain_config(chain_id)
-    configured = os.getenv(config["policy_env"], "").strip()
+    configured = config_value(config["policy_env"])
     if configured:
         return configured
-    rpc_url = os.getenv(config["rpc_env"], "").strip()
+    rpc_url = config_value(config["rpc_env"])
     if rpc_url:
         return parse_qs(urlparse(rpc_url).query).get("sponsorshipPolicyId", [""])[0]
     return ""
@@ -138,12 +151,12 @@ def live_is_configured(chain_id: int = 1) -> bool:
         pimlico_rpc_url(chain_id)
     except LiveExecutionUnavailable:
         return False
-    operator_token = os.getenv("LIVE_OPERATOR_TOKEN", "")
+    operator_token = config_value("LIVE_OPERATOR_TOKEN")
     return (
         os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"
         and len(operator_token) >= 32
         and operator_token != "replace-with-a-long-random-secret"
-        and bool(os.getenv("UNISWAP_API_KEY"))
+        and bool(config_value("UNISWAP_API_KEY"))
         and bool(pimlico_policy_id(chain_id))
     )
 
@@ -174,7 +187,9 @@ def validate_address(value: str, field: str) -> str:
 
 def authorize_operator(authorization: str | None, chain_id: int = 1) -> None:
     require_live_configuration(chain_id)
-    expected = os.environ["LIVE_OPERATOR_TOKEN"]
+    expected = config_value("LIVE_OPERATOR_TOKEN")
+    if not expected:
+        raise LiveExecutionUnavailable("LIVE_OPERATOR_TOKEN is not configured.")
     supplied = (authorization or "").removeprefix("Bearer ").strip()
     if not supplied or not hmac.compare_digest(supplied, expected):
         raise PermissionError("A valid AILENE operator token is required.")
@@ -185,7 +200,7 @@ def make_paymaster_proxy_token(chain_id: int = 1, now: int | None = None) -> tup
     require_live_configuration(chain_id)
     config = chain_config(chain_id)
     expiry = (now if now is not None else int(time.time())) + 300
-    secret = os.environ["LIVE_OPERATOR_TOKEN"].encode()
+    secret = config_value("LIVE_OPERATOR_TOKEN").encode()
     signature = hmac.new(secret, f"{config['slug']}:{expiry}".encode(), hashlib.sha256).hexdigest()
     return expiry, signature
 
@@ -200,7 +215,7 @@ def verify_paymaster_proxy_token(
     current = now if now is not None else int(time.time())
     if expiry < current or expiry > current + 300:
         return False
-    secret = os.getenv("LIVE_OPERATOR_TOKEN", "").encode()
+    secret = config_value("LIVE_OPERATOR_TOKEN").encode()
     expected = hmac.new(secret, f"{config['slug']}:{expiry}".encode(), hashlib.sha256).hexdigest()
     return bool(secret) and hmac.compare_digest(signature, expected)
 
@@ -208,7 +223,7 @@ def verify_paymaster_proxy_token(
 async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
     require_live_configuration(int(payload.get("chainId") or payload.get("tokenInChainId") or 1))
     headers = {
-        "x-api-key": os.environ["UNISWAP_API_KEY"],
+        "x-api-key": config_value("UNISWAP_API_KEY"),
         "accept": "application/json",
         "content-type": "application/json",
     }
