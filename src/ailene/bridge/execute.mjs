@@ -58,6 +58,14 @@ async function main() {
   const { url, policy } = pimlicoConfig();
   const publicClient = createPublicClient({ chain: base, transport: http("https://mainnet.base.org") });
   if (await publicClient.getChainId() !== 8453) throw new Error("Base RPC chain ID verification failed.");
+  const implementationCode = await publicClient.getCode({ address: IMPLEMENTATION });
+  const entryPointCode = await publicClient.getCode({ address: entryPoint08Address });
+  if (!implementationCode || implementationCode === "0x") {
+    throw new Error("The official Simple7702Account implementation is not deployed on Base.");
+  }
+  if (!entryPointCode || entryPointCode === "0x") {
+    throw new Error("ERC-4337 EntryPoint 0.8 is not deployed on Base.");
+  }
 
   const code = (await publicClient.getCode({ address: owner.address })) || "0x";
   const expectedDelegation = "0xef0100" + IMPLEMENTATION.slice(2).toLowerCase();
