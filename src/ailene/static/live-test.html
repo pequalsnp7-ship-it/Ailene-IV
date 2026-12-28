@@ -221,6 +221,19 @@ details.console{display:none!important}
 <h2>VOICE OPERATORS · CHATGPT + GEMINI</h2>
 <p class="small">Both assistants use the same authenticated AILENE OpenAPI bridge for status and live quotes. They may analyze, explain, and prepare a trade. They cannot commit code, change production settings, sign, or submit a trade from voice. Every trade stops here for your review and a separate approval in the connected Base wallet.</p>
 <p class="small">Shared action contract: <a href="/api/agent/openapi.json" target="_blank" rel="noopener">/api/agent/openapi.json</a></p>
+<div id="voiceCommandPanel" style="margin-top:14px;padding:14px;border:1px solid #34566a;border-radius:10px">
+ <div class="panel-head"><h3>VOICE COMMAND CONSOLE</h3><span class="mono" id="voiceState">VOICE IDLE</span></div>
+ <p class="small">Use browser speech input for operational commands. For open-ended natural-language conversations, connect this same OpenAPI contract to ChatGPT Actions and Gemini function calling and use their voice modes. Voice can inspect, diagnose, quote and prepare; it cannot deploy code or approve a trade.</p>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+  <button id="voiceStart" type="button">Start voice session</button>
+  <button id="voiceStop" type="button" disabled>Stop listening</button>
+ </div>
+ <div id="voiceTranscript" role="log" aria-live="polite" style="max-height:180px;overflow:auto;padding:10px;background:#080e16;border-radius:8px;white-space:pre-wrap">Voice session ready. Say “status”, “prepare trade”, “start scanning”, “stop scanning”, “connect wallet”, or “help”.</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+  <input id="voiceText" type="text" placeholder="Type an admin command…" style="flex:1;min-width:220px">
+  <button id="voiceSend" type="button">Send</button>
+ </div>
+</div>
 </section>
 <p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes and simulates the Sushi return leg. Route eligibility requires positive executable profit after venue fees and slippage; gas estimates are diagnostic telemetry only and are never deducted or used as a fixed route gate. Live sponsorship acceptance is still required before wallet submission; there is no user-paid gas fallback. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and the connected smart wallet's authorization. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
@@ -889,5 +902,110 @@ function stopEmployeeEngine(){
 }
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
+
+// Browser voice command layer. Trade signing and code deployment remain human-only.
+const voiceRecognition = (() => {
+ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+ if(!SpeechRecognition)return null;
+ const recognition = new SpeechRecognition();
+ recognition.lang = "en-US";
+ recognition.continuous = true;
+ recognition.interimResults = false;
+ return recognition;
+})();
+let voiceSessionActive=false,voiceRestartPending=false;
+function voiceLog(speaker,message){
+ const log=$("voiceTranscript");
+ const stamp=new Date().toLocaleTimeString();
+ const line="["+stamp+"] "+speaker+": "+message;
+ log.textContent=(log.textContent+"\n"+line).trim();
+ log.scrollTop=log.scrollHeight;
+}
+function voiceSpeak(message){
+ if(!("speechSynthesis" in window))return;
+ window.speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(message);
+ utterance.rate=1;
+ utterance.onend=()=>{if(voiceSessionActive&&voiceRecognition&&!voiceRestartPending){voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;try{voiceRecognition.start();}catch(_){ }},250);}};
+ window.speechSynthesis.speak(utterance);
+}
+async function runVoiceCommand(raw){
+ const command=String(raw||"").trim();
+ if(!command)return;
+ voiceLog("YOU",command);
+ const q=command.toLowerCase();
+ let answer="";
+ try{
+  if(/\b(help|what can you do|commands)\b/.test(q)){
+   answer="I can check Base status, diagnose readiness, prepare a live quote, start or stop autonomous route scanning, and connect the wallet. I cannot sign, broadcast, deploy code, or approve a trade. Every trade requires your review and connected-wallet approval.";
+  }else if(/\b(stop listening|end voice|close voice)\b/.test(q)){
+   stopVoiceSession();answer="Voice session stopped.";
+  }else if(/\b(stop scanning|stop agent|halt scanner)\b/.test(q)){
+   stopEmployeeEngine();answer="Route scanning stopped. No trade was submitted by the scanner.";
+  }else if(/\b(connect wallet|connect my wallet)\b/.test(q)){
+   $("connect").click();answer="Wallet connection requested. Complete the connection in your wallet, then tell me to prepare a trade.";
+  }else if(/\b(status|diagnos|readiness|health check)\b/.test(q)){
+   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store",credentials:"same-origin"});
+   const packet=await response.json();
+   if(!response.ok)throw new Error(packet.detail||"Status request failed.");
+   const sponsorship=packet.sponsorship_probe?.state||"not reported";
+   const missing=(packet.missing_configuration||[]);
+   answer="Base status: "+(packet.configured?"configured":"not ready")+". Sponsorship probe: "+sponsorship+". "+(missing.length?"Missing settings: "+missing.join(", ")+".":"No missing required settings reported.")+" This was a non-broadcast diagnostic; no trade was sent.";
+  }else if(/\b(prepare|quote|check a trade|find a trade|trade opportunity)\b/.test(q)){
+   if($("quote").disabled){answer="Connect the designated Base wallet first. I can prepare a route after the wallet is connected; I cannot approve or submit it.";}
+   else{
+    await $("quote").onclick();
+    if(window.__ailenePreparedCalls?.length){
+     answer="A route is prepared with "+window.__ailenePreparedCalls.length+" atomic calls. Review the quote and exact calls in the console, then approve in your connected Base wallet. I have not submitted anything.";
+    }else answer="No eligible route was prepared. Check the quote panel for the exact reason. No transaction was submitted.";
+   }
+  }else if(/\b(start scanning|start agent|scan routes|autonomous scan)\b/.test(q)){
+   await startEmployeeEngine();answer="Route scanning started in human-approval mode. It will stop when it prepares an eligible route and wait for your review. It cannot sign or submit.";
+  }else if(/\b(approve|execute|broadcast|submit trade)\b/.test(q)){
+   answer="I cannot approve or broadcast a trade by voice. Review the exact atomic calls in the console and use the connected Base wallet's approval prompt yourself.";
+  }else if(/\b(fix|repair|change code|deploy)\b/.test(q)){
+   answer="I can run diagnostics and identify the failing component. Production code changes and deployments must go through a reviewable GitHub change and your explicit approval; this voice control does not write or deploy code.";
+  }else{
+   answer="I did not match that to an allowed admin action. Say “help” for supported commands, or use ChatGPT/Gemini voice with the shared OpenAPI contract for natural-language analysis.";
+  }
+ }catch(error){answer="Command failed: "+error.message;}
+ voiceLog("AILENE",answer);
+ voiceSpeak(answer);
+ return answer;
+}
+function startVoiceSession(){
+ if(!voiceRecognition){
+  const msg="Speech recognition is not supported in this browser. Use Chrome or Edge, or type commands below.";
+  $("voiceState").textContent="VOICE NOT SUPPORTED";voiceLog("AILENE",msg);voiceSpeak(msg);return;
+ }
+ if(voiceSessionActive)return;
+ voiceSessionActive=true;
+ $("voiceStart").disabled=true;$("voiceStop").disabled=false;$("voiceState").textContent="LISTENING";
+ voiceRecognition.onresult=event=>{
+  const result=event.results[event.results.length-1];
+  if(result.isFinal)runVoiceCommand(result[0].transcript);
+ };
+ voiceRecognition.onerror=event=>{
+  $("voiceState").textContent="VOICE ERROR · "+event.error.toUpperCase();
+  if(event.error==="not-allowed"||event.error==="service-not-allowed")stopVoiceSession();
+ };
+ voiceRecognition.onend=()=>{
+  if(voiceSessionActive&&!voiceRestartPending){
+   voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;if(voiceSessionActive)try{voiceRecognition.start();}catch(_){ }},350);
+  }
+ };
+ try{voiceRecognition.start();}catch(error){$("voiceState").textContent="VOICE START FAILED";voiceLog("SYSTEM",error.message);}
+}
+function stopVoiceSession(){
+ voiceSessionActive=false;voiceRestartPending=false;
+ if(voiceRecognition){voiceRecognition.onend=null;try{voiceRecognition.stop();}catch(_){ }}
+ if("speechSynthesis" in window)window.speechSynthesis.cancel();
+ $("voiceStart").disabled=false;$("voiceStop").disabled=true;$("voiceState").textContent="VOICE IDLE";
+}
+$("voiceStart").addEventListener("click",startVoiceSession);
+$("voiceStop").addEventListener("click",stopVoiceSession);
+$("voiceSend").addEventListener("click",()=>{const field=$("voiceText");const value=field.value;field.value="";runVoiceCommand(value);});
+$("voiceText").addEventListener("keydown",event=>{if(event.key==="Enter")$("voiceSend").click();});
+
 refreshServerStatus();
 </script></body></html>
