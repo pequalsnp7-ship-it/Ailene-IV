@@ -844,11 +844,19 @@ def m311_profitable_routes(request: ProfitableRouteScanRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     eligible = [item for item in ranked if item.eligible]
+    selected = next((item for item in eligible if item.sat_selected), None)
     return {
         "lane_count": len(ranked),
         "eligible_count": len(eligible),
         "pruned_count": len(ranked) - len(eligible),
         "minimum_net_profit_usd": "25.00",
+        "selection_certificate": {
+            "status": "SAT" if selected is not None else "UNSAT",
+            "selected_lane_id": selected.lane_id if selected is not None else None,
+            "method": "3-CNF exactly-one route selector; independently checked assignment",
+            "scope": "route feasibility only; not a proof of universal polynomial-time 3-SAT",
+        },
+        "selected_route": selected,
         "ranked_profitable_routes": eligible,
         "pruned_routes": [item for item in ranked if item.pruned],
     }
