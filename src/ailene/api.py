@@ -15,29 +15,31 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from .engine import analyze_opportunity, rank_m311_decisions
+from .engine import rank_m311_decisions
 from .m311_population import LANE_COUNT, M311Lane
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
-from .models import OpportunityRequest, TraderProfile
-from .paper import PaperBroker
-from .risk import RiskLimits, evaluate
-from .rpc_providers import probe_rpc_providers
+from .models import OpportunityRequest
+from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
     WETH_MAINNET,
+    USDC_BASE,
+    WETH_BASE,
+    AUTHORIZED_WALLET,
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
     make_paymaster_proxy_token,
     pimlico_proxy,
     UNISWAP_URL,
+    chain_config,
     validate_address,
     validate_amount_usdc,
     verify_paymaster_proxy_token,
+    require_live_configuration,
 )
 
-app = FastAPI(title="AILENE IV API", version="0.2.0", description="Paper-first arbitrage research API")
-broker = PaperBroker()
+app = FastAPI(title="AILENE IV API", version="0.2.0", description="Live-market arbitrage and wallet execution API")
 
 # Shared HTTP/2 keep-alive pool reduces repeated TLS setup on quote refreshes.
 _provider_http: httpx.AsyncClient | None = None
@@ -53,7 +55,11 @@ def _provider_client() -> httpx.AsyncClient:
     return _provider_http
 
 
-async def _uniswap_post_pooled(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+async def _uniswap_post_pooled(
+    endpoint: str, payload: dict[str, Any], chain_id: int | None = None
+) -> dict[str, Any]:
+    chain_id = int(chain_id or payload.get("chainId") or payload.get("tokenInChainId") or 1)
+    require_live_configuration(chain_id)
     response = await _provider_client().post(
         f"{UNISWAP_URL}/{endpoint}",
         headers={"x-api-key": os.environ["UNISWAP_API_KEY"], "accept": "application/json",
@@ -76,33 +82,6 @@ async def close_provider_client() -> None:
         await _provider_http.aclose()
     _provider_http = None
 
-# Process-local standby control plane. These slots do not place trades.
-agent_pool: dict[str, Any] = {
-    "running": False, "requested_agents": 1, "active_agents": 0,
-    "mode": "stopped", "engine_ready": False,
-    "message": "Execution adapter is not connected; agent slots cannot trade.",
-}
-agent_pool_lock = asyncio.Lock()
-agent_stop_event: asyncio.Event | None = None
-agent_tasks: list[asyncio.Task] = []
-
-
-async def _standby_agent(agent_id: int, stop_event: asyncio.Event) -> None:
-    while not stop_event.is_set():
-        try:
-            await asyncio.wait_for(stop_event.wait(), timeout=15.0)
-        except asyncio.TimeoutError:
-            pass
-
-
-class AgentPoolRequest(BaseModel):
-    agents: int = Field(ge=1, le=500)
-limits = RiskLimits(
-    max_position_usd=Decimal("5000000"),
-    max_daily_loss_usd=Decimal("900000"),
-    max_slippage_bps=Decimal(os.getenv("MAX_SLIPPAGE_BPS", "50")),
-    min_net_edge_bps=Decimal(os.getenv("MIN_NET_EDGE_BPS", "30")),
-)
 
 
 class M311LaneInput(BaseModel):
@@ -135,12 +114,26 @@ class DexQuoteCompareRequest(BaseModel):
     amount: str
     swapper: str | None = None
     max_slippage: float = Field(default=0.005, gt=0, le=0.05)
+    token_in_decimals: int = Field(default=18, ge=0, le=36)
 
 
 class LiveSwapRequest(BaseModel):
     wallet_address: str
+    chain_id: int = Field(default=8453, ge=1)
     amount_usdc: str = "5"
-    token_out: str = WETH_MAINNET
+    token_out: str = WETH_BASE
+
+
+
+class LiveArbitrageSecondLegRequest(BaseModel):
+    wallet_address: str
+    chain_id: int = Field(default=8453, ge=1)
+    token_in: str = WETH_BASE
+    amount_in: str
+    initial_amount_usdc: str
+    first_leg_gas_fee_wei: str
+    first_leg_approval_gas_fee_wei: str = "0"
+    max_slippage: float = Field(default=0.005, gt=0, le=0.01)
 
 
 class LiveSwapBuildRequest(BaseModel):
@@ -149,32 +142,36 @@ class LiveSwapBuildRequest(BaseModel):
     signature: str | None = None
 
 
-def _operator(authorization: str | None) -> None:
+def _operator(authorization: str | None, chain_id: int = 1) -> None:
     try:
-        authorize_operator(authorization)
+        authorize_operator(authorization, chain_id)
     except LiveExecutionUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
 
-def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str]:
+def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int, str]:
     try:
         wallet = validate_address(request.wallet_address, "wallet_address")
+        if wallet.lower() != AUTHORIZED_WALLET.lower():
+            raise ValueError("This AILENE deployment is locked to its designated MetaMask owner account.")
         token_out = validate_address(request.token_out, "token_out")
         amount = validate_amount_usdc(request.amount_usdc)
-    except ValueError as exc:
+        chain = chain_config(request.chain_id)
+    except (ValueError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    if token_out.lower() == USDC_MAINNET.lower():
+    token_in = chain["usdc"]
+    if token_out.lower() == token_in.lower():
         raise HTTPException(status_code=422, detail="Input and output tokens must differ.")
     if Decimal(amount) / Decimal(1_000_000) > Decimal("5000000"):
         raise HTTPException(status_code=422, detail="Trade exceeds hard $5,000,000 notional ceiling.")
-    return wallet, token_out, amount
+    return wallet, token_out, amount, request.chain_id, token_in
 
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    return {"status": "ok", "mode": "paper", "live_trading_enabled": live_is_configured()}
+    return {"status": "ok", "mode": "live-only", "live_trading_enabled": live_is_configured(8453), "live_chain": "Base"}
 
 
 @app.get("/", include_in_schema=False)
@@ -190,92 +187,37 @@ def live_console():
                         media_type="text/html")
 
 
-@app.get("/api/agents/status")
-def agents_status() -> dict[str, Any]:
-    return dict(agent_pool)
-
-
-@app.put("/api/agents/count")
-async def set_agent_count(request: AgentPoolRequest, authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        agent_pool["requested_agents"] = request.agents
-        if agent_pool["running"]:
-            await _stop_agent_tasks()
-            await _start_agent_tasks(request.agents)
-    return dict(agent_pool)
-
-
-async def _stop_agent_tasks() -> None:
-    global agent_stop_event, agent_tasks
-    if agent_stop_event is not None:
-        agent_stop_event.set()
-    for task in agent_tasks:
-        task.cancel()
-    if agent_tasks:
-        await asyncio.gather(*agent_tasks, return_exceptions=True)
-    agent_tasks = []
-    agent_stop_event = None
-    agent_pool["active_agents"] = 0
-
-
-async def _start_agent_tasks(count: int) -> None:
-    global agent_stop_event, agent_tasks
-    agent_stop_event = asyncio.Event()
-    agent_tasks = [asyncio.create_task(_standby_agent(i + 1, agent_stop_event)) for i in range(count)]
-    agent_pool["active_agents"] = count
-
-
-@app.post("/api/agents/start")
-async def start_agents(authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        if not agent_pool["running"]:
-            await _start_agent_tasks(int(agent_pool["requested_agents"]))
-        agent_pool.update({
-            "running": True, "mode": "standby", "engine_ready": False,
-            "message": "Agent slots are running in standby. No market scanner or execution adapter is connected; no trades will be placed.",
-        })
-    return dict(agent_pool)
-
-
-@app.post("/api/agents/stop")
-async def stop_agents(authorization: str | None = Header(default=None)):
-    _operator(authorization)
-    async with agent_pool_lock:
-        await _stop_agent_tasks()
-        agent_pool.update({
-            "running": False, "mode": "stopped", "engine_ready": False,
-            "message": "Agent pool stopped.",
-        })
-    return dict(agent_pool)
-
-
 @app.get("/api/live/status")
-def live_status() -> dict[str, Any]:
-    """Expose readiness and missing variable NAMES only; never return secret values."""
+def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
+    """Expose chain-specific readiness and missing variable NAMES only."""
     missing: list[str] = []
+    try:
+        config = chain_config(chain_id)
+    except LiveExecutionUnavailable as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if os.getenv("LIVE_TRADING_ENABLED", "").lower() != "true":
         missing.append("LIVE_TRADING_ENABLED=true")
     token = os.getenv("LIVE_OPERATOR_TOKEN", "")
     if len(token) < 32 or token == "replace-with-a-long-random-secret":
         missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
     if not os.getenv("UNISWAP_API_KEY"):
-        missing.append("UNISWAP_API_KEY")
+        missing.append("UNISWAP_API_KEY (Uniswap Developer Platform)")
     from .live import pimlico_rpc_url, pimlico_policy_id
     try:
-        pimlico_rpc_url()
+        pimlico_rpc_url(chain_id)
     except LiveExecutionUnavailable:
-        missing.append("PIMLICO_RPC_URL or PIMLICO_API_KEY")
-    if not pimlico_policy_id():
-        missing.append("PIMLICO_SPONSORSHIP_POLICY_ID (or sponsorshipPolicyId in PIMLICO_RPC_URL)")
+        missing.append(config["rpc_env"] + " or PIMLICO_API_KEY")
+    if not pimlico_policy_id(chain_id):
+        missing.append(config["policy_env"])
     return {
         "configured": not missing,
         "missing_configuration": missing,
         "state": "ready" if not missing else "configuration_required",
-        "chain": "Ethereum Mainnet",
+        "chain": config["name"],
+        "chain_id": chain_id,
         "operator_token_required": True,
-        "sponsorship_policy_id": os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID") or None,
+        "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
+        "sponsorship_policy_id": pimlico_policy_id(chain_id) or None,
     }
 
 
@@ -284,15 +226,15 @@ async def live_check_approval(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
         "walletAddress": wallet,
-        "token": USDC_MAINNET,
+        "token": token_in,
         "amount": amount,
-        "chainId": 1,
+        "chainId": chain_id,
         "tokenOut": token_out,
-        "tokenOutChainId": 1,
+        "tokenOutChainId": chain_id,
     }
     try:
         result = await _uniswap_post_pooled("check_approval", payload)
@@ -303,9 +245,9 @@ async def live_check_approval(
     return result
 
 
-async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
+async def _coingecko_reference_prices(token_out: str, chain_id: int, token_in: str) -> dict[str, Any]:
     """Fetch independent USD spot references for USDC and the output token."""
-    addresses = f"{USDC_MAINNET},{token_out}"
+    addresses = f"{token_in},{token_out}"
     params = {
         "contract_addresses": addresses,
         "vs_currencies": "usd",
@@ -316,6 +258,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
     demo_key = os.getenv("COINGECKO_DEMO_API_KEY", "").strip()
     pro_key = os.getenv("COINGECKO_PRO_API_KEY", "").strip()
     base = "https://api.coingecko.com/api/v3"
+    platform = "base" if chain_id == 8453 else "ethereum"
     if pro_key:
         base = "https://pro-api.coingecko.com/api/v3"
         headers["x-cg-pro-api-key"] = pro_key
@@ -323,13 +266,13 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         headers["x-cg-demo-api-key"] = demo_key
     client = _provider_client()
     response = await client.get(
-            f"{base}/simple/token_price/ethereum",
+            f"{base}/simple/token_price/{platform}",
             params=params,
         headers=headers,
     )
     response.raise_for_status()
     data = response.json()
-    usdc = data.get(USDC_MAINNET.lower(), {})
+    usdc = data.get(token_in.lower(), {})
     output = data.get(token_out.lower(), {})
     if not usdc.get("usd") or not output.get("usd"):
         raise LiveExecutionUnavailable(
@@ -337,7 +280,7 @@ async def _coingecko_reference_prices(token_out: str) -> dict[str, Any]:
         )
     return {
         "provider": "CoinGecko",
-        "chain": "ethereum",
+        "chain": platform,
         "vs_currency": "usd",
         "usdc": {
             "price_usd": usdc["usd"],
@@ -358,14 +301,14 @@ async def live_quote(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
     payload = {
         "type": "EXACT_INPUT",
         "amount": amount,
-        "tokenInChainId": 1,
-        "tokenOutChainId": 1,
-        "tokenIn": USDC_MAINNET,
+        "tokenInChainId": chain_id,
+        "tokenOutChainId": chain_id,
+        "tokenIn": token_in,
         "tokenOut": token_out,
         "swapper": wallet,
         "slippageTolerance": 0.5,
@@ -375,9 +318,9 @@ async def live_quote(
         # Uniswap is the executable venue quote; CoinGecko is the independent USD market reference.
         result, market_reference = await asyncio.gather(
             uniswap_post("quote", payload),
-            _coingecko_reference_prices(token_out),
+            _coingecko_reference_prices(token_out, chain_id, token_in),
         )
-        expiry, signature = make_paymaster_proxy_token()
+        expiry, signature = make_paymaster_proxy_token(chain_id)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Live quote provider failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
@@ -398,8 +341,8 @@ async def market_stream(
     authorization: str | None = Header(default=None),
 ):
     """Stream fresh Uniswap execution quotes plus CoinGecko USD references."""
-    _operator(authorization)
-    wallet, token_out, amount = _validate_live_request(request)
+    _operator(authorization, request.chain_id)
+    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
 
     async def events():
         while True:
@@ -409,9 +352,9 @@ async def market_stream(
                 payload = {
                     "type": "EXACT_INPUT",
                     "amount": amount,
-                    "tokenInChainId": 1,
-                    "tokenOutChainId": 1,
-                    "tokenIn": USDC_MAINNET,
+                    "tokenInChainId": chain_id,
+                    "tokenOutChainId": chain_id,
+                    "tokenIn": token_in,
                     "tokenOut": token_out,
                     "swapper": wallet,
                     "slippageTolerance": 0.5,
@@ -419,7 +362,7 @@ async def market_stream(
                 }
                 uniswap_quote, reference = await asyncio.gather(
                     _uniswap_post_pooled("quote", payload),
-                    _coingecko_reference_prices(token_out),
+                    _coingecko_reference_prices(token_out, chain_id, token_in),
                 )
                 packet = {
                     "type": "market",
@@ -454,9 +397,29 @@ async def rpc_provider_status(network: str = Query(default="base")):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.get("/api/rpc/block")
+async def rpc_latest_block(network: str = Query(default="base")):
+    """Fetch latest block through the ordered RPC read-failover chain."""
+    network = network.lower().strip()
+    try:
+        result = await rpc_read(network, "eth_blockNumber")
+        return {
+            "network": network,
+            "chain_id": 8453 if network == "base" else 1,
+            "provider": result["provider"],
+            "block_number": int(result["result"], 16),
+            "failovers": result["failovers"],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 @app.post("/api/dex/compare-quotes")
 async def compare_dex_quotes(request: DexQuoteCompareRequest):
-    """Compare Sushi and Uniswap exact-input quotes; this endpoint never submits a swap."""
+    """Compare read-only Sushi, Uniswap and optional Aerodrome exact-input quotes."""
     if request.chain_id not in {1, 8453}:
         raise HTTPException(status_code=422, detail="Only Ethereum Mainnet (1) and Base (8453) are supported.")
     address_pattern = r"0x[a-fA-F0-9]{40}"
@@ -499,18 +462,76 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
             "swapper": request.swapper,
             "slippageTolerance": request.max_slippage * 100,
             "routingPreference": "BEST_PRICE",
+            "protocols": ["V3", "V4"],
         }
-        return await uniswap_post("quote", payload)
+        # Read-only quote comparison requires the Uniswap key, not live execution,
+        # operator authorization, or Pimlico sponsorship configuration.
+        response = await _provider_client().post(
+            f"{UNISWAP_URL}/quote",
+            headers={
+                "x-api-key": os.environ["UNISWAP_API_KEY"],
+                "accept": "application/json",
+                "content-type": "application/json",
+            },
+            json=payload,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def pancakeswap_quote():
+        response = await _provider_client().get(
+            "https://router.pancakeswap.finance/v0/quote",
+            params={
+                "tokenInAddress": request.token_in,
+                "tokenInChainId": request.chain_id,
+                "tokenOutAddress": request.token_out,
+                "tokenOutChainId": request.chain_id,
+                "amount": request.amount,
+                "type": "exactIn",
+                "maxHops": 3,
+                "maxSplits": 4,
+            },
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def aerodrome_quote():
+        endpoint = os.getenv("AERODROME_QUOTE_API_URL", "").strip()
+        if not endpoint:
+            return {"available": False, "reason": "AERODROME_QUOTE_API_URL is not configured; Aerodrome pools remain visible in public discovery."}
+        parsed = httpx.URL(endpoint)
+        if parsed.scheme != "https" or not parsed.host or parsed.path.rstrip("/").split("/")[-1] != "quote":
+            return {"available": False, "reason": "AERODROME_QUOTE_API_URL must be an HTTPS Aerodrome /v1/quote endpoint."}
+        human_amount = Decimal(request.amount) / (Decimal(10) ** request.token_in_decimals)
+        response = await _provider_client().get(
+            endpoint,
+            params={
+                "quotetarget": "base",
+                "from_token": request.token_in,
+                "to_token": request.token_out,
+                "amount": format(human_amount, "f"),
+                "slippage": str(request.max_slippage),
+            },
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        return response.json()
 
     async def capture(name, operation):
         try:
-            return {"provider": name, "available": True, "quote": await operation()}
+            result = await operation()
+            if isinstance(result, dict) and result.get("available") is False:
+                return {"provider": name, **result}
+            return {"provider": name, "available": True, "quote": result}
         except Exception as exc:
             return {"provider": name, "available": False, "error": str(exc)[:300]}
 
-    sushi, uniswap = await asyncio.gather(
+    sushi, uniswap, aerodrome, pancakeswap = await asyncio.gather(
         capture("Sushi API v7", sushi_quote),
-        capture("Uniswap Trading API", uniswap_quote),
+        capture("Uniswap V3/V4 Trading API", uniswap_quote),
+        capture("Aerodrome Swap API", aerodrome_quote),
+        capture("PancakeSwap Smart Router", pancakeswap_quote),
     )
     return {
         "chain": chain,
@@ -518,8 +539,9 @@ async def compare_dex_quotes(request: DexQuoteCompareRequest):
         "amount_in_base_units": request.amount,
         "quote_only": True,
         "transaction_submitted": False,
-        "quotes": [sushi, uniswap],
-        "note": "Quotes are estimates, not executable guarantees. Refresh and simulate both legs at the same block before M-311 profit evaluation.",
+        "quote_timestamp": datetime.now(timezone.utc).isoformat(),
+        "quotes": [sushi, uniswap, aerodrome, pancakeswap],
+        "note": "Quotes are read-only estimates, not executable guarantees. Uniswap V3/V4 requires UNISWAP_API_KEY and a swapper address; Sushi and PancakeSwap quotes are public read-only requests; Aerodrome requires an operator-configured HTTPS AERODROME_QUOTE_API_URL. Public pool discovery is separate from executable quotes.",
     }
 
 
@@ -540,28 +562,38 @@ async def _geckoterminal_get(path: str, params: dict[str, Any] | None = None) ->
 
 
 async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
-    """Keyless fallback for pool discovery when GeckoTerminal is throttled/unavailable."""
+    """Keyless, multi-token DEX discovery across stable and non-stable Base markets."""
     chain_ids = {
         "eth": "ethereum", "base": "base", "arbitrum": "arbitrum",
         "optimism": "optimism", "polygon_pos": "polygon", "bsc": "bsc",
     }
-    response = await _provider_client().get(
-        "https://api.dexscreener.com/latest/dex/search",
-        params={"q": "USDC"},
-        headers={"accept": "application/json"},
+    queries = ("WETH", "cbBTC", "AERO", "USDC", "FAI", "OVPP")
+    responses = await asyncio.gather(
+        *(
+            _provider_client().get(
+                "https://api.dexscreener.com/latest/dex/search",
+                params={"q": query},
+                headers={"accept": "application/json"},
+            )
+            for query in queries
+        ),
+        return_exceptions=True,
     )
-    response.raise_for_status()
-    pairs = response.json().get("pairs") or []
-    selected = [
-        pair for pair in pairs
-        if pair.get("chainId") == chain_ids[network] and pair.get("pairAddress")
-    ]
+    pairs_by_address: dict[str, dict[str, Any]] = {}
+    for response in responses:
+        if isinstance(response, Exception) or response.status_code >= 400:
+            continue
+        for pair in (response.json().get("pairs") or []):
+            address = pair.get("pairAddress")
+            if pair.get("chainId") == chain_ids[network] and address:
+                pairs_by_address[address.lower()] = pair
+    selected = list(pairs_by_address.values())
     selected.sort(
         key=lambda pair: float((pair.get("liquidity") or {}).get("usd") or 0),
         reverse=True,
     )
     pools = []
-    for pair in selected[:30]:
+    for pair in selected[:80]:
         base = pair.get("baseToken") or {}
         quote = pair.get("quoteToken") or {}
         volume = pair.get("volume") or {}
@@ -570,6 +602,8 @@ async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
             "id": f"{network}_{pair['pairAddress']}",
             "address": pair["pairAddress"],
             "name": f"{base.get('symbol', '?')}/{quote.get('symbol', '?')}",
+            "base_token": base,
+            "quote_token": quote,
             "base_token_price_usd": pair.get("priceUsd"),
             "quote_token_price_usd": None,
             "reserve_in_usd": (pair.get("liquidity") or {}).get("usd"),
@@ -578,63 +612,61 @@ async def _dexscreener_pools(network: str) -> list[dict[str, Any]]:
             "transactions": pair.get("txns") or {},
             "pool_created_at": pair.get("pairCreatedAt"),
             "dex_id": pair.get("dexId"),
+            "dex_url": pair.get("url"),
+            "source": "DexScreener Public API",
         })
+    if not pools:
+        raise httpx.HTTPError("DexScreener returned no matching pools for the selected network.")
     return pools
 
 
 @app.get("/api/dex/pools")
 async def public_dex_pools(network: str = Query(default="base")):
-    """Public trending DEX pools, no wallet or private credentials required."""
+    """DexScreener-first public discovery; prices are indicative, never execution quotes."""
     network = network.lower().strip()
     if network not in PUBLIC_DEX_NETWORKS:
         raise HTTPException(status_code=422, detail="Unsupported network.")
-    provider = "GeckoTerminal Public API"
-    provider_error = None
     try:
-        payload = await _geckoterminal_get(
-            f"networks/{network}/trending_pools",
-            {"include": "base_token,quote_token,dex", "duration": "1h"},
-        )
-        pools = []
-        for item in payload.get("data", []):
-            attrs = item.get("attributes", {})
-            pools.append({
-                "id": item.get("id"),
-                "address": attrs.get("address") or (item.get("id", "").split("_", 1)[-1]),
-                "name": attrs.get("name"),
-                "base_token_price_usd": attrs.get("base_token_price_usd"),
-                "quote_token_price_usd": attrs.get("quote_token_price_usd"),
-                "reserve_in_usd": attrs.get("reserve_in_usd"),
-                "volume_usd": attrs.get("volume_usd", {}),
-                "price_change_percentage": attrs.get("price_change_percentage", {}),
-                "transactions": attrs.get("transactions", {}),
-                "pool_created_at": attrs.get("pool_created_at"),
-                "dex_id": item.get("relationships", {}).get("dex", {}).get("data", {}).get("id"),
-            })
+        pools = await _dexscreener_pools(network)
     except httpx.HTTPError as exc:
-        provider_error = f"GeckoTerminal: {exc}"
-        pools = []
-
-    if not pools:
-        try:
-            pools = await _dexscreener_pools(network)
-            if pools:
-                provider = "DexScreener Public API"
-        except httpx.HTTPError as exc:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Public DEX feeds unavailable. {provider_error or 'GeckoTerminal returned no pools.'} DexScreener: {exc}",
-            ) from exc
-
+        raise HTTPException(status_code=502, detail=f"DexScreener public pool discovery unavailable: {exc}") from exc
     return {
-        "provider": provider,
+        "provider": "DexScreener Public API",
         "network": network,
         "wallet_required": False,
         "api_key_required": False,
         "data_timestamp": datetime.now(timezone.utc).isoformat(),
-        "cache_note": "Public market discovery data; provider caching/rate limits apply. Not an executable quote.",
-        "provider_fallback": provider != "GeckoTerminal Public API",
+        "cache_note": "Multi-token public market discovery; cached/indicative pool data, not executable quotes.",
+        "provider_fallback": False,
+        "search_universe": ["WETH", "cbBTC", "AERO", "USDC", "FAI", "OVPP"],
         "pools": pools,
+    }
+
+
+@app.get("/api/dex/token-decimals")
+async def public_token_decimals(token_address: str = Query(..., min_length=42, max_length=42)):
+    """Read ERC-20 decimals from Base RPC for a token discovered in public pool data."""
+    if not re.fullmatch(r"0x[a-fA-F0-9]{40}", token_address):
+        raise HTTPException(status_code=422, detail="token_address must be a valid EVM address.")
+    try:
+        result = await rpc_read(
+            "base",
+            "eth_call",
+            [{"to": token_address, "data": "0x313ce567"}, "latest"],
+        )
+        raw = result.get("result")
+        if not isinstance(raw, str) or not raw.startswith("0x") or len(raw) < 3:
+            raise ValueError("ERC-20 decimals() returned no ABI value.")
+        decimals = int(raw, 16)
+        if not 0 <= decimals <= 36:
+            raise ValueError(f"ERC-20 decimals value {decimals} is outside the supported range.")
+    except (RuntimeError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not read token decimals from Base RPC: {exc}") from exc
+    return {
+        "token_address": token_address,
+        "decimals": decimals,
+        "provider": result.get("provider"),
+        "observed_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -777,20 +809,181 @@ async def live_swap_build(
     request: LiveSwapBuildRequest,
     authorization: str | None = Header(default=None),
 ):
-    _operator(authorization)
-    if request.quote.get("chainId") not in (None, 1):
-        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet quotes are accepted.")
+    quote_chain = int(request.quote.get("chainId") or request.quote.get("input", {}).get("token", {}).get("chainId") or 8453)
+    if quote_chain not in (1, 8453):
+        raise HTTPException(status_code=422, detail="Only Ethereum Mainnet and Base quotes are accepted.")
+    _operator(authorization, quote_chain)
     payload: dict[str, Any] = {"quote": request.quote}
     if request.permit_data is not None:
         payload["permitData"] = request.permit_data
     if request.signature is not None:
         payload["signature"] = request.signature
     try:
-        return await _uniswap_post_pooled("swap", payload)
+        return await _uniswap_post_pooled("swap", payload, chain_id=quote_chain)
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"Uniswap swap construction failed: {exc.response.text[:500]}") from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+
+@app.post("/api/live/arbitrage/second-leg")
+async def live_arbitrage_second_leg(
+    request: LiveArbitrageSecondLegRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Build and price the Sushi return leg for an atomic Base USDC→WETH→USDC batch.
+
+    The first leg is a fresh Uniswap CLASSIC swap. This endpoint quotes Sushi's
+    WETH→USDC return leg, simulates it, estimates both legs plus the WETH approval,
+    and refuses to return executable calls unless conservative net profit clears $25.
+    """
+    _operator(authorization, request.chain_id)
+    if request.chain_id != 8453:
+        raise HTTPException(status_code=422, detail="Atomic cross-DEX execution is Base-only.")
+    try:
+        wallet = validate_address(request.wallet_address, "wallet_address")
+        if wallet.lower() != AUTHORIZED_WALLET.lower():
+            raise ValueError("This AILENE deployment is locked to its designated MetaMask owner account.")
+        token_in = validate_address(request.token_in, "token_in")
+        if token_in.lower() != WETH_BASE.lower():
+            raise ValueError("The first production route is restricted to canonical Base WETH.")
+        amount_in = int(request.amount_in, 10)
+        initial_usdc = int(request.initial_amount_usdc, 10)
+        first_gas_wei = int(request.first_leg_gas_fee_wei, 10)
+        first_approval_gas_wei = int(request.first_leg_approval_gas_fee_wei, 10)
+        if min(amount_in, initial_usdc, first_gas_wei) <= 0 or first_approval_gas_wei < 0:
+            raise ValueError("Amounts and first-leg gas estimates must be positive integer base units.")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    params = {
+        "tokenIn": WETH_BASE,
+        "tokenOut": USDC_BASE,
+        "amount": str(amount_in),
+        "maxSlippage": str(request.max_slippage),
+        "sender": wallet,
+        "simulate": "true",
+    }
+    try:
+        response = await _provider_client().get(
+            "https://api.sushi.com/swap/v7/8453",
+            params=params,
+            headers={"accept": "application/json"},
+        )
+        response.raise_for_status()
+        sushi = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=502, detail=f"Sushi return-leg API failed: {exc.response.text[:400]}") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Sushi return-leg API unavailable: {exc}") from exc
+
+    tx = sushi.get("tx") or {}
+    if sushi.get("status") != "Success":
+        raise HTTPException(status_code=422, detail=f"Sushi has no complete return route (status={sushi.get('status')}).")
+    try:
+        tx_from = validate_address(tx.get("from", ""), "Sushi transaction from")
+        tx_to = validate_address(tx.get("to", ""), "Sushi transaction to")
+        tx_data = tx.get("data", "")
+        if tx_from.lower() != wallet.lower():
+            raise ValueError("Sushi return transaction sender does not match the connected wallet.")
+        if not re.fullmatch(r"0x[0-9a-fA-F]+", tx_data) or len(tx_data) < 10:
+            raise ValueError("Sushi did not return valid executable calldata.")
+        sushi_gas = int(str(tx.get("gas")), 0)
+        sushi_gas_price = int(str(tx.get("gasPrice")), 0)
+        assumed_out = int(str(sushi.get("assumedAmountOut")), 10)
+        if min(sushi_gas, sushi_gas_price, assumed_out) <= 0:
+            raise ValueError("Sushi simulation did not return positive output and gas estimates.")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Incomplete Sushi simulation response: {exc}") from exc
+
+    # Approve exactly the WETH amount consumed by the return leg. It executes
+    # after the first swap and before Sushi, in the same atomic wallet batch.
+    approve_data = "0x095ea7b3" + tx_to[2:].lower().rjust(64, "0") + format(amount_in, "064x")
+    approve_call = {"to": WETH_BASE, "data": approve_data, "value": "0x0"}
+    rpc_url = os.getenv("BASE_GAS_ESTIMATE_RPC_URL", "https://mainnet.base.org")
+    try:
+        gas_response = await _provider_client().post(
+            rpc_url,
+            json={"jsonrpc": "2.0", "id": 1, "method": "eth_estimateGas",
+                  "params": [{"from": wallet, "to": WETH_BASE, "data": approve_data}]},
+            headers={"content-type": "application/json"},
+        )
+        gas_response.raise_for_status()
+        gas_payload = gas_response.json()
+        if gas_payload.get("error") or not gas_payload.get("result"):
+            raise ValueError(str(gas_payload.get("error") or "eth_estimateGas returned no result"))
+        approval_gas = int(gas_payload["result"], 16)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not obtain live Base approval gas estimate: {exc}") from exc
+
+    try:
+        reference = await _coingecko_reference_prices(WETH_BASE, 8453, USDC_BASE)
+        eth_usd = Decimal(str(reference["token_out"]["price_usd"]))
+        usdc_usd = Decimal(str(reference["usdc"]["price_usd"]))
+        gas_price_response = await _provider_client().post(
+            rpc_url,
+            json={"jsonrpc": "2.0", "id": 2, "method": "eth_gasPrice", "params": []},
+            headers={"content-type": "application/json"},
+        )
+        gas_price_response.raise_for_status()
+        gas_price_payload = gas_price_response.json()
+        if gas_price_payload.get("error") or not gas_price_payload.get("result"):
+            raise ValueError(str(gas_price_payload.get("error") or "eth_gasPrice returned no result"))
+        live_gas_price = int(gas_price_payload["result"], 16)
+        if min(eth_usd, usdc_usd, Decimal(live_gas_price)) <= 0:
+            raise ValueError("Live gas price and token USD references must be positive.")
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Live gas/USD reference unavailable: {exc}") from exc
+
+    sushi_gas_wei = sushi_gas * max(sushi_gas_price, live_gas_price)
+    approval_gas_wei = approval_gas * live_gas_price
+    total_gas_wei = first_gas_wei + first_approval_gas_wei + sushi_gas_wei + approval_gas_wei
+    markup_bps = int(os.getenv("PIMLICO_SPONSORSHIP_MARKUP_BPS", "1000"))
+    if markup_bps < 0 or markup_bps > 5000:
+        raise HTTPException(status_code=503, detail="PIMLICO_SPONSORSHIP_MARKUP_BPS must be between 0 and 5000.")
+    base_gas_usd = Decimal(total_gas_wei) / Decimal(10**18) * eth_usd
+    sponsorship_usd = base_gas_usd * Decimal(markup_bps) / Decimal(10_000)
+    total_sponsored_cost_usd = base_gas_usd + sponsorship_usd
+
+    # Apply the Sushi max-slippage bound to the simulated output; this is the
+    # conservative amount used for the hard $25 eligibility gate.
+    min_return_usdc = int(Decimal(assumed_out) * (Decimal(1) - Decimal(str(request.max_slippage))))
+    gross_return_usd = Decimal(min_return_usdc) / Decimal(10**6) * usdc_usd
+    initial_notional_usd = Decimal(initial_usdc) / Decimal(10**6) * usdc_usd
+    net_profit_usd = gross_return_usd - initial_notional_usd - total_sponsored_cost_usd
+    eligible = net_profit_usd >= Decimal("25")
+
+    result = {
+        "chain": "Base",
+        "chain_id": 8453,
+        "buy_venue": "Uniswap",
+        "sell_venue": "Sushi",
+        "token_path": ["USDC", "WETH", "USDC"],
+        "amount_in_usdc_base_units": str(initial_usdc),
+        "weth_amount_in_base_units": str(amount_in),
+        "sushi_assumed_output_usdc_base_units": str(assumed_out),
+        "conservative_min_output_usdc_base_units": str(min_return_usdc),
+        "gross_return_usd": str(gross_return_usd),
+        "initial_notional_usd": str(initial_notional_usd),
+        "base_network_gas_cost_usd": str(base_gas_usd),
+        "pimlico_sponsorship_markup_bps": markup_bps,
+        "pimlico_sponsorship_markup_usd": str(sponsorship_usd),
+        "estimated_total_sponsored_cost_usd": str(total_sponsored_cost_usd),
+        "estimated_net_profit_usd": str(net_profit_usd),
+        "minimum_net_profit_usd": "25.00",
+        "eligible": eligible,
+        "gas_estimate_source": "Uniswap swap gasFee + Sushi simulated tx.gas × max(Sushi tx.gasPrice, live Base eth_gasPrice) + live eth_estimateGas WETH approval; live CoinGecko WETH/USD; configured Pimlico markup",
+        "gas_estimate_observed_at": datetime.now(timezone.utc).isoformat(),
+        "sushi_status": sushi.get("status"),
+    }
+    if eligible:
+        result["approval_call"] = approve_call
+        result["swap_call"] = {"to": tx_to, "data": tx_data, "value": str(tx.get("value") or "0")}
+        result["execution"] = "One atomic wallet_sendCalls batch: USDC approval(s), Uniswap USDC→WETH, WETH approval, Sushi WETH→USDC."
+    else:
+        result["execution"] = "PRUNED: no executable second-leg calldata returned because conservative net profit is below $25."
+    return result
 
 
 @app.post("/api/live/paymaster")
@@ -798,11 +991,12 @@ async def live_paymaster_proxy(
     payload: Any = Body(...),
     expiry: int = Query(...),
     signature: str = Query(...),
+    chain_id: int = Query(default=8453),
 ):
-    if not verify_paymaster_proxy_token(expiry, signature):
+    if not verify_paymaster_proxy_token(expiry, signature, chain_id):
         raise HTTPException(status_code=401, detail="Expired or invalid paymaster proxy token.")
     try:
-        status, result = await pimlico_proxy(payload)
+        status, result = await pimlico_proxy(payload, chain_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (httpx.HTTPError, LiveExecutionUnavailable) as exc:
@@ -849,39 +1043,3 @@ def m311_profitable_routes(request: ProfitableRouteScanRequest):
         "ranked_profitable_routes": eligible,
         "pruned_routes": [item for item in ranked if item.pruned],
     }
-
-
-@app.post("/api/opportunities/analyze")
-def analyze(request: OpportunityRequest):
-    try:
-        opportunity = analyze_opportunity(request)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    decision = evaluate(
-        opportunity,
-        limits,
-        estimated_slippage_bps=request.estimated_slippage_bps,
-    )
-    return {"opportunity": opportunity, "risk": decision}
-
-
-@app.post("/api/paper/execute")
-def paper_execute(request: OpportunityRequest, profile: TraderProfile = TraderProfile.NORMAL):
-    try:
-        opportunity = analyze_opportunity(request)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    decision = evaluate(
-        opportunity,
-        limits,
-        estimated_slippage_bps=request.estimated_slippage_bps,
-        profile=profile,
-    )
-    if not decision.approved:
-        raise HTTPException(status_code=409, detail={"approved": False, "reasons": decision.reasons})
-    return broker.execute(opportunity, decision, profile)
-
-
-@app.get("/api/paper/history")
-def paper_history():
-    return broker.history()

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from .models import Opportunity, RiskDecision, TraderProfile
+from .models import Opportunity, RiskDecision
 
 
 class RiskLimits:
@@ -33,16 +33,13 @@ def evaluate(
     current_total_exposure_usd: Decimal | None = None,
     current_loan_balance_usd: Decimal = Decimal("900000"),
     realized_cumulative_pnl_usd: Decimal = Decimal("0"),
-    profile: TraderProfile = TraderProfile.NORMAL,
 ) -> RiskDecision:
-    # Profiles share this exact gate; profile cannot relax limits.
-    _ = profile
     reasons: list[str] = []
     if opportunity.is_stale:
         reasons.append("market quote is stale")
     if opportunity.notional_usd > limits.max_position_usd:
         reasons.append("position exceeds maximum notional")
-    total_exposure = (current_total_exposure_usd if current_total_exposure_usd is not None else opportunity.notional_usd)
+    total_exposure = current_total_exposure_usd if current_total_exposure_usd is not None else opportunity.notional_usd
     if total_exposure > limits.max_total_exposure_usd:
         reasons.append("total exposure exceeds hard $5,000,000 ceiling")
     if current_loan_balance_usd > limits.max_loan_balance_usd:

@@ -17,56 +17,94 @@ import httpx
 
 USDC_MAINNET = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 WETH_MAINNET = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+WETH_BASE = "0x4200000000000000000000000000000000000006"
+AUTHORIZED_WALLET = "0x8512c7F04e430020b7Bd1bE4840AC968c62cc6f1"
 UNISWAP_URL = "https://trade-api.gateway.uniswap.org/v1"
-PIMLICO_URL = "https://api.pimlico.io/v2/1/rpc"
 
-
-def pimlico_rpc_url() -> str:
-    """Use the configured Pimlico RPC bundle URL, or build it from its API key."""
-    configured = os.getenv("PIMLICO_RPC_URL", "").strip()
-    if configured:
-        parsed = urlparse(configured)
-        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != "/v2/1/rpc":
-            raise LiveExecutionUnavailable("PIMLICO_RPC_URL must be a Pimlico Ethereum Mainnet RPC URL.")
-        if not parse_qs(parsed.query).get("apikey"):
-            raise LiveExecutionUnavailable("PIMLICO_RPC_URL is missing its API key.")
-        return configured
-    api_key = os.getenv("PIMLICO_API_KEY", "")
-    if not api_key:
-        raise LiveExecutionUnavailable("Pimlico RPC bundle or API key is not configured.")
-    return f"{PIMLICO_URL}?apikey={api_key}"
-
-
-def pimlico_policy_id() -> str:
-    configured = os.getenv("PIMLICO_SPONSORSHIP_POLICY_ID", "").strip()
-    if configured:
-        return configured
-    rpc_url = os.getenv("PIMLICO_RPC_URL", "").strip()
-    if rpc_url:
-        return parse_qs(urlparse(rpc_url).query).get("sponsorshipPolicyId", [""])[0]
-    return ""
+CHAIN_CONFIG = {
+    1: {
+        "name": "Ethereum Mainnet",
+        "slug": "ethereum",
+        "pimlico_path": "1",
+        "rpc_env": "PIMLICO_RPC_URL",
+        "policy_env": "PIMLICO_SPONSORSHIP_POLICY_ID",
+        "usdc": USDC_MAINNET,
+        "weth": WETH_MAINNET,
+    },
+    8453: {
+        "name": "Base",
+        "slug": "base",
+        "pimlico_path": "8453",
+        "rpc_env": "PIMLICO_BASE_RPC_URL",
+        "policy_env": "PIMLICO_BASE_SPONSORSHIP_POLICY_ID",
+        "usdc": USDC_BASE,
+        "weth": WETH_BASE,
+    },
+}
 
 
 class LiveExecutionUnavailable(RuntimeError):
     pass
 
 
-def live_is_configured() -> bool:
+def chain_config(chain_id: int) -> dict[str, str]:
+    try:
+        return CHAIN_CONFIG[int(chain_id)]
+    except (KeyError, TypeError, ValueError):
+        raise LiveExecutionUnavailable("Only Ethereum Mainnet (1) and Base (8453) are enabled for live swaps.") from None
+
+
+def pimlico_rpc_url(chain_id: int = 1) -> str:
+    """Resolve a chain-scoped Pimlico RPC URL without crossing sponsorship networks."""
+    config = chain_config(chain_id)
+    configured = os.getenv(config["rpc_env"], "").strip()
+    if configured:
+        parsed = urlparse(configured)
+        expected_path = f"/v2/{config['pimlico_path']}/rpc"
+        if parsed.scheme != "https" or parsed.hostname != "api.pimlico.io" or parsed.path.rstrip("/") != expected_path:
+            raise LiveExecutionUnavailable(f"{config['rpc_env']} must be a Pimlico {config['name']} RPC URL.")
+        if not parse_qs(parsed.query).get("apikey"):
+            raise LiveExecutionUnavailable(f"{config['rpc_env']} is missing its API key.")
+        return configured
+    api_key = os.getenv("PIMLICO_API_KEY", "").strip()
+    if not api_key:
+        raise LiveExecutionUnavailable("PIMLICO_API_KEY or a chain-specific Pimlico RPC URL is required.")
+    return f"https://api.pimlico.io/v2/{config['pimlico_path']}/rpc?apikey={api_key}"
+
+
+def pimlico_policy_id(chain_id: int = 1) -> str:
+    config = chain_config(chain_id)
+    configured = os.getenv(config["policy_env"], "").strip()
+    if configured:
+        return configured
+    rpc_url = os.getenv(config["rpc_env"], "").strip()
+    if rpc_url:
+        return parse_qs(urlparse(rpc_url).query).get("sponsorshipPolicyId", [""])[0]
+    return ""
+
+
+def live_is_configured(chain_id: int = 1) -> bool:
+    try:
+        chain_config(chain_id)
+        pimlico_rpc_url(chain_id)
+    except LiveExecutionUnavailable:
+        return False
     operator_token = os.getenv("LIVE_OPERATOR_TOKEN", "")
     return (
         os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"
         and len(operator_token) >= 32
         and operator_token != "replace-with-a-long-random-secret"
         and bool(os.getenv("UNISWAP_API_KEY"))
-        and bool(os.getenv("PIMLICO_API_KEY") or os.getenv("PIMLICO_RPC_URL"))
-        and bool(pimlico_policy_id())
+        and bool(pimlico_policy_id(chain_id))
     )
 
 
-def require_live_configuration() -> None:
-    if not live_is_configured():
+def require_live_configuration(chain_id: int = 1) -> None:
+    if not live_is_configured(chain_id):
+        config = chain_config(chain_id)
         raise LiveExecutionUnavailable(
-            "Live execution is disabled or missing operator, Uniswap, or Pimlico sponsorship configuration."
+            f"Live execution for {config['name']} is disabled or missing operator, Uniswap, or chain-specific Pimlico sponsorship configuration."
         )
 
 
@@ -86,33 +124,41 @@ def validate_address(value: str, field: str) -> str:
     return value
 
 
-def authorize_operator(authorization: str | None) -> None:
-    require_live_configuration()
+def authorize_operator(authorization: str | None, chain_id: int = 1) -> None:
+    require_live_configuration(chain_id)
     expected = os.environ["LIVE_OPERATOR_TOKEN"]
     supplied = (authorization or "").removeprefix("Bearer ").strip()
     if not supplied or not hmac.compare_digest(supplied, expected):
         raise PermissionError("A valid AILENE operator token is required.")
 
 
-def make_paymaster_proxy_token(now: int | None = None) -> tuple[int, str]:
-    """Create a five-minute, chain-1-scoped token for the wallet paymaster proxy URL."""
-    require_live_configuration()
+def make_paymaster_proxy_token(chain_id: int = 1, now: int | None = None) -> tuple[int, str]:
+    """Create a five-minute, chain-scoped token for the wallet paymaster proxy URL."""
+    require_live_configuration(chain_id)
+    config = chain_config(chain_id)
     expiry = (now if now is not None else int(time.time())) + 300
     secret = os.environ["LIVE_OPERATOR_TOKEN"].encode()
-    signature = hmac.new(secret, f"ethereum-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
+    signature = hmac.new(secret, f"{config['slug']}:{expiry}".encode(), hashlib.sha256).hexdigest()
     return expiry, signature
 
 
-def verify_paymaster_proxy_token(expiry: int, signature: str, now: int | None = None) -> bool:
-    if expiry < (now if now is not None else int(time.time())) or expiry > (now if now is not None else int(time.time())) + 300:
+def verify_paymaster_proxy_token(
+    expiry: int, signature: str, chain_id: int = 1, now: int | None = None
+) -> bool:
+    try:
+        config = chain_config(chain_id)
+    except LiveExecutionUnavailable:
+        return False
+    current = now if now is not None else int(time.time())
+    if expiry < current or expiry > current + 300:
         return False
     secret = os.getenv("LIVE_OPERATOR_TOKEN", "").encode()
-    expected = hmac.new(secret, f"ethereum-mainnet:{expiry}".encode(), hashlib.sha256).hexdigest()
+    expected = hmac.new(secret, f"{config['slug']}:{expiry}".encode(), hashlib.sha256).hexdigest()
     return bool(secret) and hmac.compare_digest(signature, expected)
 
 
 async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
-    require_live_configuration()
+    require_live_configuration(int(payload.get("chainId") or payload.get("tokenInChainId") or 1))
     headers = {
         "x-api-key": os.environ["UNISWAP_API_KEY"],
         "accept": "application/json",
@@ -124,13 +170,13 @@ async def uniswap_post(endpoint: str, payload: dict[str, Any]) -> dict[str, Any]
         return response.json()
 
 
-async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
-    require_live_configuration()
+async def pimlico_proxy(payload: Any, chain_id: int = 1) -> tuple[int, Any]:
+    require_live_configuration(chain_id)
     allowed_methods = {"pm_getPaymasterData", "pm_getPaymasterStubData"}
     requests = payload if isinstance(payload, list) else [payload]
-    policy_id = pimlico_policy_id()
+    policy_id = pimlico_policy_id(chain_id)
     if not policy_id:
-        raise LiveExecutionUnavailable("PIMLICO_SPONSORSHIP_POLICY_ID is required for sponsored gas.")
+        raise LiveExecutionUnavailable(f"{chain_config(chain_id)['policy_env']} is required for sponsored gas on this chain.")
     if not requests:
         raise ValueError("A Pimlico paymaster JSON-RPC request is required.")
     for item in requests:
@@ -139,15 +185,16 @@ async def pimlico_proxy(payload: Any) -> tuple[int, Any]:
         params = item.get("params")
         if not isinstance(params, list) or len(params) != 4:
             raise ValueError("ERC-7677 requests must include user operation, entry point, chain ID, and context.")
-        chain_id = str(params[2]).lower()
-        if chain_id not in {"0x1", "1"}:
-            raise ValueError("Pimlico sponsorship proxy is restricted to Ethereum Mainnet (chain ID 1).")
+        requested_chain = str(params[2]).lower()
+        expected_chain = hex(chain_id)
+        if requested_chain not in {expected_chain, str(chain_id)}:
+            raise ValueError(f"Pimlico sponsorship proxy is restricted to chain ID {chain_id}.")
         context = params[3]
         if not isinstance(context, dict):
             raise ValueError("Pimlico sponsorship context must be an object.")
         if context.get("sponsorshipPolicyId") != policy_id:
-            raise ValueError("Request does not use the configured Pimlico sponsorship policy.")
-    url = pimlico_rpc_url()
+            raise ValueError("Request does not use the configured chain-specific Pimlico sponsorship policy.")
+    url = pimlico_rpc_url(chain_id)
     async with httpx.AsyncClient(timeout=25.0) as client:
         response = await client.post(url, json=payload)
         try:

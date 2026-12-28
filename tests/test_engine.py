@@ -1,11 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-import pytest
-
 from ailene.engine import analyze_opportunity
-from ailene.models import MarketQuote, OpportunityRequest, TraderProfile
-from ailene.paper import PaperBroker
+from ailene.models import MarketQuote, OpportunityRequest
 from ailene.risk import RiskLimits, evaluate
 
 
@@ -23,17 +20,20 @@ def request() -> OpportunityRequest:
         sell=quote("sushiswap", "2020"),
         notional_usd=Decimal("100"),
         estimated_gas_usd=Decimal("0.05"),
+        gas_estimate_source="live_base_gas_and_pimlico_estimate",
+        gas_estimate_observed_at=datetime.now(timezone.utc),
         estimated_slippage_bps=Decimal("10"),
     )
 
 
-def test_base_uses_fixed_quarter_dollar_gas_allowance_not_request_estimate():
+def test_base_uses_supplied_live_gas_estimate_in_net_profit():
     opportunity = analyze_opportunity(request())
     assert opportunity.gross_spread_bps == Decimal("100.00")
-    assert opportunity.total_cost_bps == Decimal("20.00")
-    assert opportunity.net_edge_bps == Decimal("80.00")
-    assert opportunity.estimated_net_profit_usd == Decimal("0.8000")
-    assert opportunity.gas_diagnostic_usd == Decimal("0.25")
+    assert opportunity.gas_diagnostic_usd == Decimal("0.05")
+    assert opportunity.total_cost_bps == Decimal("25.00")
+    assert opportunity.net_edge_bps == Decimal("75.00")
+    assert opportunity.estimated_net_profit_usd == Decimal("0.7500")
+    assert opportunity.gas_estimate_source == "live_base_gas_and_pimlico_estimate"
 
 
 def test_risk_gate_rejects_position_above_limit():
@@ -48,27 +48,6 @@ def test_risk_gate_rejects_position_above_limit():
     assert "position exceeds maximum notional" in decision.reasons
 
 
-def test_profiles_cannot_bypass_same_risk_gate():
-    opportunity = analyze_opportunity(request())
-    # The evaluator allows equality at the configured minimum; set the
-    # threshold one basis point above the measured 80 bps to test rejection.
-    limits = RiskLimits(min_net_edge_bps=Decimal("81"))
-    decisions = [
-        evaluate(opportunity, limits, estimated_slippage_bps=Decimal("10"), profile=p)
-        for p in TraderProfile
-    ]
-    assert decisions[0] == decisions[1]
-    assert not decisions[0].approved
-
-
-def test_paper_broker_records_simulation_only():
-    opportunity = analyze_opportunity(request())
-    decision = evaluate(opportunity, RiskLimits(), estimated_slippage_bps=Decimal("10"))
-    trade = PaperBroker().execute(opportunity, decision, TraderProfile.NORMAL)
-    assert trade.status == "SIMULATED"
-    assert trade.live_transaction_hash is None
-
-
 def test_stale_quotes_are_rejected():
     old = datetime.now(timezone.utc) - timedelta(minutes=5)
     req = request()
@@ -78,3 +57,29 @@ def test_stale_quotes_are_rejected():
     decision = evaluate(opportunity, RiskLimits(), estimated_slippage_bps=Decimal("10"))
     assert opportunity.is_stale
     assert not decision.approved
+
+
+def test_stale_gas_estimate_rejects_route():
+    req = request()
+    req.gas_estimate_observed_at = datetime.now(timezone.utc) - timedelta(minutes=2)
+    opportunity = analyze_opportunity(req)
+    assert opportunity.is_stale
+
+
+def test_zero_gas_estimate_is_rejected():
+    from pydantic import ValidationError
+    import pytest
+
+    payload = request().model_dump()
+    payload["estimated_gas_usd"] = Decimal("0")
+    with pytest.raises(ValidationError):
+        OpportunityRequest(**payload)
+
+
+def test_non_base_uses_supplied_gas_estimate():
+    req = request()
+    req.buy = MarketQuote(**{**req.buy.model_dump(), "chain": "ethereum"})
+    req.sell = MarketQuote(**{**req.sell.model_dump(), "chain": "ethereum"})
+    opportunity = analyze_opportunity(req)
+    assert opportunity.gas_diagnostic_usd == Decimal("0.05")
+    assert opportunity.total_cost_bps == Decimal("25.00")
