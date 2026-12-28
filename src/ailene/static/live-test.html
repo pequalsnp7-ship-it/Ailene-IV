@@ -882,6 +882,8 @@ async function startEmployeeEngine(){
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok||!status.configured)throw new Error("Base server not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
+  if(!status.execution_bridge?.node_available||!status.execution_bridge?.npm_available||!status.execution_bridge?.executor_script_packaged)
+   throw new Error("Server-side EIP-7702 runtime is incomplete; Node, npm and the packaged executor must all be present.");
   if(!status.server_signer?.configured||!status.server_signer?.matches_authorized_wallet)
    throw new Error(status.server_signer?.error||"Render signer does not match the authorized AILENE owner.");
   employeeEngineRunning=true;
