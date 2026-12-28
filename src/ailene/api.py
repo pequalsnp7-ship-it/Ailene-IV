@@ -52,11 +52,22 @@ _SESSION_COOKIE = "ailene_session"
 _SESSION_TTL = 12 * 60 * 60
 _LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AILENE IV Sign In</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#11110f;color:#f3efe3;font:16px Arial,sans-serif}.card{width:min(390px,calc(100% - 40px));padding:28px;border:1px solid #494538;border-radius:14px;background:#191916}h1{font:500 30px Georgia,serif;margin:0 0 8px}p{color:#aaa38f;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:7px}input{background:#090d12;color:white;border:1px solid #555}button{border:0;background:#d6b66c;color:#17130a;font-weight:700;cursor:pointer}#msg{min-height:24px;color:#e9bd72}</style></head><body><main class="card"><h1>AILENE IV</h1><p>Private operator sign-in. Your session stays on this device for 12 hours.</p><form id="f"><input id="pw" type="password" autocomplete="current-password" placeholder="Access password" required><button>Sign in</button></form><p id="msg" role="status"></p></main><script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),m=document.getElementById('msg');b.disabled=true;m.textContent='Signing in…';try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Sign-in failed');location.replace('/live')}catch(x){m.textContent=x.message;b.disabled=false}})</script></body></html>"""
 
-def _session_signature(expiry: int) -> str:
+def _session_secret() -> bytes:
+    # Prefer a dedicated session secret. For deployments predating that setting,
+    # derive a domain-separated session key from the already-required operator token.
     secret = config_value("AILENE_SESSION_SECRET")
-    if len(secret) < 32:
+    if len(secret) >= 32:
+        return secret.encode()
+    operator_token = config_value("LIVE_OPERATOR_TOKEN")
+    if len(operator_token) >= 32 and operator_token != "replace-with-a-long-random-secret":
+        return hmac.new(operator_token.encode(), b"AILENE-IV/session-cookie/v1", hashlib.sha256).digest()
+    return b""
+
+def _session_signature(expiry: int) -> str:
+    secret = _session_secret()
+    if not secret:
         return ""
-    return hmac.new(secret.encode(), str(expiry).encode(), hashlib.sha256).hexdigest()
+    return hmac.new(secret, str(expiry).encode(), hashlib.sha256).hexdigest()
 
 def _valid_session(request: Request) -> bool:
     raw = request.cookies.get(_SESSION_COOKIE, "")
@@ -231,7 +242,7 @@ def operator_login():
 @app.post("/api/auth/login")
 def operator_login_submit(payload: dict[str, Any] = Body(...)):
     expected = config_value("AILENE_ACCESS_PASSWORD")
-    if len(expected) < 16 or len(config_value("AILENE_SESSION_SECRET")) < 32:
+    if not expected or not _session_secret():
         raise HTTPException(status_code=503, detail="Operator sign-in is not configured on the server.")
     supplied = str(payload.get("password", ""))
     if not hmac.compare_digest(supplied, expected):
