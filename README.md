@@ -2,7 +2,7 @@
 
 AILENE IV combines Base market discovery, M-311 route ranking, Uniswap live quote construction, Pimlico paymaster proxying, and a wallet-mediated execution console.
 
-> **Deployment status:** the Render live console deploys from `feature/receipt-cost-measurement`. The deployed browser path is Base mainnet (chain 8453), not Ethereum Mainnet. This is a live-capable, operator-authorized wallet flow; it is **not yet an unattended autonomous cross-DEX arbitrage executor**.
+> **Deployment status:** the Render live console deploys from `feature/receipt-cost-measurement`. The Base (8453) execution path now includes a server-side EIP-7702 / ERC-4337 bridge using the audited `Simple7702Account` implementation, EntryPoint 0.8, and Pimlico sponsorship. The engine can submit an atomic cross-DEX UserOperation from the designated EOA after live route and cost checks.
 
 - Base read-only quote coverage: Sushi API v7, Uniswap V3/V4 Trading API, PancakeSwap Smart Router, plus optional Aerodrome Swap API through `AERODROME_QUOTE_API_URL`. The UI prioritizes WETH/cbBTC, WETH/FAI and WETH/OVPP, includes USDC/AERO and custom Base token contracts, and can load any discovered pool pair after reading both ERC-20 decimals from Base RPC. The public pool board searches WETH, cbBTC, AERO, USDC, FAI and OVPP and filters by discovered DEX venue. Quote comparisons never submit transactions; public DexScreener pool discovery remains indicative, not executable.
 
@@ -11,16 +11,16 @@ AILENE IV combines Base market discovery, M-311 route ranking, Uniswap live quot
 - Public Base DEX pool discovery and historical candles.
 - Multi-provider Base/Ethereum read-only RPC health and failover.
 - Live Uniswap Trading API quote, approval-check, and swap-calldata construction.
-- Atomic Base cross-DEX USDC → WETH → USDC execution preparation: Uniswap first leg, Sushi return leg, WETH approval, and both swaps in one `wallet_sendCalls` batch.
+- Atomic Base cross-DEX USDC → WETH → USDC execution: Uniswap first leg, Sushi return leg, WETH approval, and both swaps in one ERC-4337 UserOperation from the original EOA via EIP-7702.
 - The second leg is simulated by Sushi; route eligibility uses conservative minimum output, live Uniswap/Sushi gas estimates, a fresh Base gas-price read, CoinGecko WETH/USD, and the configured Pimlico sponsorship markup.
 - Chain-scoped Pimlico RPC/paymaster proxy for ERC-7677 sponsored wallet calls.
-- Browser wallet connection on Base, atomic `wallet_sendCalls`, wallet receipt polling, and receipt archive.
+- Server-side signing from the Render Secret File, Pimlico-sponsored UserOperation submission, and on-chain receipt polling. The browser START/STOP controls operate the server executor and do not require an injected wallet.
 - M-311 1,000-lane route ranking with eigenspace participation and a hard $25 projected net-profit floor.
 - Route economics use a caller-supplied gas/sponsorship estimate; zero and stale estimates are rejected. The route-ranking endpoint does not itself obtain a Pimlico bill estimate or submit transactions.
 
 ## Live Base wallet setup
 
-The browser console defaults to 5 USDC on Base and WETH as output. The operator connects a compatible Base smart-wallet provider. The provider must report both atomic `wallet_sendCalls` support and ERC-7677 `paymasterService.supported=true` for Base.
+The console defaults to 5 USDC on Base and WETH as output. The server uses the designated EOA private key from the Render Secret File and the Base Pimlico sponsorship policy. On first execution, the EOA is delegated to the official `Simple7702Account` implementation using EIP-7702; subsequent batches use EntryPoint 0.8. The EOA address and funds remain unchanged.
 
 Required server configuration:
 
@@ -38,13 +38,14 @@ The server never requests a seed phrase or private key. The connected smart wall
 
 No fixed Base gas allowance is used. Route economics subtract the supplied live network gas plus applicable sponsorship cost from gross spread, alongside venue fees and slippage. Each route request must include a positive gas estimate, its source, and its observation timestamp. Gas estimates older than the route freshness window are pruned. A value supplied by a caller is not independently verified by the scanner: the upstream quote producer must obtain it from the actual transaction/UserOperation and current sponsorship terms. Pimlico's billing records remain the authority for the sponsor-account charge.
 
-## What is not yet implemented
+## Execution bridge
 
-- The 1,000-lane endpoint ranks caller-supplied quote pairs. It does not construct all live route lanes, authorize a trade, or submit a transaction.
-- The live browser path now prepares a two-leg Uniswap→Sushi USDC/WETH round trip in one atomic Base smart-wallet batch. The supported production pair is currently canonical Base WETH and USDC only; broader tokens and venues are not enabled by this path.
-- The wallet still supplies signing authority and the operator approves the batch. No private key is stored server-side and no unattended server-side signer is deployed.
-- The current implementation does not prove or guarantee profitability. Quotes can move, revert, or be affected by MEV and network conditions. The $25 gate is applied to conservative quoted output after estimated network gas and Pimlico sponsorship markup; final realized gas, including Base L1 data fees, must be reconciled from the confirmed receipt and Pimlico billing record.
-- A production-ready two-leg executor still needs live exact-input/exact-output route construction, same-block simulation, atomic execution semantics, realized gas/sponsorship accounting, durable idempotent execution records, and receipt reconciliation.
+- `bridge/execute.mjs` uses `permissionless` and `viem` to construct a `Simple7702Account` at the existing EOA address.
+- `eth_sendUserOperation` is submitted through Pimlico EntryPoint 0.8 with the configured Base sponsorship policy. The first UserOperation includes the EIP-7702 authorization; later UserOperations reuse the same delegation.
+- The backend constructs the complete Uniswap → Sushi call sequence, simulates and prices the return leg, prunes non-positive routes, then submits one atomic UserOperation. A revert rolls back every call in the batch.
+- The engine stops on an uncertain/pending receipt and will not automatically resubmit an accepted UserOperation.
+- The EIP-7702 delegation persists on the EOA until the owner explicitly revokes or replaces it. The owner retains the private key and direct control of the account.
+- No trade is reported as complete until Pimlico returns a successful UserOperation receipt with a Base transaction hash.
 
 ## Run locally
 
