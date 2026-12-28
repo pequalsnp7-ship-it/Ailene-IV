@@ -124,7 +124,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 
 <section class="panel" id="employeeControl" style="margin:18px 0;border-color:#34718e">
  <div class="panel-head"><h2><span class="live-dot"></span>AILENE IV · Base execution control</h2><span class="mono" id="engineState">STOPPED · UI v2</span></div>
- <p class="small">Base Mainnet only · Chain ID 8453. START verifies the connected account, smart-wallet atomic batch support, Pimlico paymaster capability, server configuration and a fresh positive-net route before requesting wallet authorization. A normal MetaMask EOA without smart-account capabilities will not pass this check.</p>
+ <p class="small">Base Mainnet only · Chain ID 8453. START verifies the connected account, smart-wallet atomic batch support, Pimlico paymaster capability, server configuration and a fresh positive-net route before requesting wallet authorization. A wallet must expose Base atomic-batch and Pimlico paymaster capabilities; an ordinary EOA without those capabilities will not pass.</p>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
   <button id="employeeConnect" type="button">1 · CONNECT BASE WALLET</button>
   <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">2 · START ENGINE</button>
@@ -221,7 +221,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip only when conservative estimated net profit is positive after actual costs is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
+<label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip only when conservative estimated net profit is positive after actual costs is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
 <p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
@@ -654,13 +654,25 @@ function watchMetaMask(providerInstance){
 $("connect").onclick=async()=>{
  try{
   const injected=window.ethereum;
-  const candidates=Array.isArray(injected?.providers)?injected.providers:[injected].filter(Boolean);
-  provider=candidates.find(candidate=>candidate?.isMetaMask===true);
-  if(!provider)throw new Error("MetaMask was not detected. Install or enable the MetaMask browser extension, then reload this page.");
+  const candidates=[...new Set(Array.isArray(injected?.providers)?injected.providers:[injected].filter(Boolean))].filter(candidate=>typeof candidate?.request==="function");
+  if(!candidates.length)throw new Error("No injected EIP-1193 wallet was detected. Open this page in your Base-compatible wallet browser or enable its browser extension.");
+  // Prefer a provider that already exposes the designated owner account. This
+  // supports Coinbase/Base smart-wallet providers as well as MetaMask and avoids
+  // blindly selecting the first injected extension.
+  let alreadyAuthorized=null;
+  for(const candidate of candidates){
+   try{
+    const existing=await candidate.request({method:"eth_accounts"});
+    if(Array.isArray(existing)&&existing.some(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase())){
+     alreadyAuthorized=candidate;break;
+    }
+   }catch(_){}
+  }
+  provider=alreadyAuthorized||candidates.find(candidate=>candidate?.isCoinbaseWallet===true||candidate?.isBaseWallet===true)||candidates.find(candidate=>candidate?.isMetaMask===true)||candidates[0];
   const accounts=await provider.request({method:"eth_requestAccounts"});
   if(!Array.isArray(accounts)||!accounts.length)throw new Error("MetaMask did not authorize an account.");
   address=accounts.find(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase());
-  if(!address)throw new Error("Connect the designated AILENE MetaMask account "+AUTHORIZED_WALLET+". No other account can trade.");
+  if(!address)throw new Error("Connect the designated AILENE owner account "+AUTHORIZED_WALLET+". No other account can trade.");
   wallet=createWalletClient({account:address,transport:custom(provider)});
   watchMetaMask(provider);
   const targetChainId=8453;
