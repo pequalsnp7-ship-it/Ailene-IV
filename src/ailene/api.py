@@ -269,7 +269,7 @@ def live_console(request: Request):
 
 
 @app.get("/api/live/status")
-def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
+async def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
     """Expose chain-specific readiness and missing variable NAMES only."""
     missing: list[str] = []
     try:
@@ -292,6 +292,7 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         missing.append(config["rpc_env"] + " or PIMLICO_API_KEY")
     if not pimlico_policy_id(chain_id):
         missing.append(config["policy_env"])
+    sponsorship_probe = await _probe_pimlico_sponsorship(chain_id) if not missing else {"state": "not_configured", "accepted": False, "broadcast": False}
     return {
         "configured": not missing,
         "missing_configuration": missing,
@@ -306,6 +307,7 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
             "executor_script_packaged": (Path(__file__).resolve().parent / "bridge" / "execute.mjs").is_file(),
         },
         "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
+        "sponsorship_probe": sponsorship_probe,
         "provider_readiness": {
             "uniswap_api_key": bool(config_value("UNISWAP_API_KEY")),
             "pimlico_rpc": bool(pimlico_rpc_ready),
@@ -1143,6 +1145,64 @@ async def _ensure_pimlico_bridge() -> tuple[str, Path]:
                 )
         _bridge_installed = True
     return node, bridge_dir / "execute.mjs"
+
+
+_sponsorship_probe_lock = asyncio.Lock()
+_sponsorship_probe_cache: dict[int, tuple[float, dict[str, Any]]] = {}
+
+
+async def _probe_pimlico_sponsorship(chain_id: int = 8453) -> dict[str, Any]:
+    """Ask Pimlico for real paymaster data for a harmless, non-broadcast UserOperation."""
+    cached = _sponsorship_probe_cache.get(chain_id)
+    now = time.monotonic()
+    if cached and cached[0] > now:
+        return cached[1]
+    async with _sponsorship_probe_lock:
+        cached = _sponsorship_probe_cache.get(chain_id)
+        now = time.monotonic()
+        if cached and cached[0] > now:
+            return cached[1]
+        if chain_id != 8453 or not live_is_configured(chain_id):
+            return {"state": "not_configured", "accepted": False, "broadcast": False}
+        signer = metamask_signer_status()
+        if not signer.get("configured") or not signer.get("matches_authorized_wallet"):
+            return {"state": "signer_not_ready", "accepted": False, "broadcast": False}
+        node, script = await _ensure_pimlico_bridge()
+        process = await asyncio.create_subprocess_exec(
+            node, str(script),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=str(script.parent),
+            env=os.environ.copy(),
+        )
+        payload = json.dumps({
+            "mode": "sponsorship_check",
+            "expectedWallet": AUTHORIZED_WALLET,
+        }).encode()
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(payload), timeout=90)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            result = {"state": "timeout", "accepted": False, "broadcast": False,
+                      "reason": "Pimlico sponsorship probe timed out; no UserOperation was broadcast."}
+        else:
+            try:
+                data = json.loads(stdout.decode()) if stdout else {}
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                data = {}
+            if process.returncode == 0 and isinstance(data, dict) and data.get("state") in {"sponsored", "rejected"}:
+                result = data
+            else:
+                result = {
+                    "state": "probe_error",
+                    "accepted": False,
+                    "broadcast": False,
+                    "reason": "The non-broadcast Pimlico sponsorship preparation did not complete. No transaction was sent.",
+                }
+        _sponsorship_probe_cache[chain_id] = (time.monotonic() + 60, result)
+        return result
 
 
 async def _submit_pimlico_batch(calls: list[dict[str, str]], wallet: str) -> dict[str, Any]:
