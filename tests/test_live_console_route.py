@@ -76,6 +76,14 @@ def test_removed_paper_endpoints_and_human_approval_agent_contract(monkeypatch):
     assert "human approval" in page
     assert "paperbroker" not in page
     assert "cross-dex arbitrage scanning" in page
+    assert 'id="voiceCommandPanel"' in page
+    assert 'id="voiceStart"' in page and 'id="voiceStop"' in page
+    assert "SpeechRecognition" in page
+    assert "gas estimates are diagnostic telemetry only" in page
+    assert "after live gas, sponsorship" not in page
+    voice_logic = page[page.index("async function runVoiceCommand"):page.index("function startVoiceSession")]
+    assert "wallet_sendCalls" not in voice_logic
+    assert '$("submit").click()' not in voice_logic
     contract = client.get("/api/agent/openapi.json").json()
     assert "/api/agent/v1/status" in contract["paths"]
     assert "/api/agent/v1/quote" in contract["paths"]
