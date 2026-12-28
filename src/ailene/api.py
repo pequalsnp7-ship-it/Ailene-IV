@@ -1,5 +1,6 @@
 import os
 import shutil
+import tempfile
 import re
 import asyncio
 import json
@@ -1017,8 +1018,15 @@ _bridge_installed = False
 
 async def _ensure_pimlico_bridge() -> tuple[str, Path]:
     global _bridge_installed
-    root = Path(__file__).resolve().parents[2]
-    bridge_dir = root / "bridge"
+    packaged_dir = Path(__file__).resolve().parent / "bridge"
+    bridge_dir = Path(tempfile.gettempdir()) / "ailene-iv-bridge"
+    bridge_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("package.json", "execute.mjs"):
+        source = packaged_dir / name
+        target = bridge_dir / name
+        if not source.is_file():
+            raise HTTPException(status_code=503, detail=f"Packaged EIP-7702 bridge asset is missing: {name}")
+        shutil.copy2(source, target)
     node = shutil.which("node")
     npm = shutil.which("npm")
     if not node or not npm:
@@ -1033,7 +1041,7 @@ async def _ensure_pimlico_bridge() -> tuple[str, Path]:
                 "--no-audit", "--no-fund",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                cwd=str(root),
+                cwd=str(bridge_dir),
             )
             out, err = await asyncio.wait_for(install.communicate(), timeout=180)
             if install.returncode != 0:
@@ -1053,7 +1061,7 @@ async def _submit_pimlico_batch(calls: list[dict[str, str]], wallet: str) -> dic
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        cwd=str(Path(__file__).resolve().parents[2]),
+        cwd=str(script.parent),
         env=os.environ.copy(),
     )
     payload = json.dumps({"calls": calls, "expectedWallet": wallet}).encode()
