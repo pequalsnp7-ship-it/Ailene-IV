@@ -63,7 +63,7 @@ def configure(monkeypatch):
 
 
 def authenticated_client():
-    client = TestClient(api.app)
+    client = TestClient(api.app, base_url="https://testserver")
     response = client.post("/api/auth/login", json={"password": "test-access-password"})
     assert response.status_code == 200
     return client
