@@ -76,11 +76,11 @@ def load_metamask_account():
     if private_key.startswith("0x"):
         private_key = private_key[2:]
     if not re.fullmatch(r"[0-9a-fA-F]{64}", private_key):
-        raise LiveExecutionUnavailable("MetaMask signer secret has an invalid format.")
+        raise LiveExecutionUnavailable("MetaMask signing key has an invalid format.")
     try:
         account = Account.from_key(private_key)
     except (ValueError, TypeError):
-        raise LiveExecutionUnavailable("MetaMask signer secret could not be loaded.") from None
+        raise LiveExecutionUnavailable("MetaMask signing key could not be loaded.") from None
     if account.address.lower() != AUTHORIZED_WALLET.lower():
         raise LiveExecutionUnavailable(
             "MetaMask signer address does not match this deployment's authorized wallet."
