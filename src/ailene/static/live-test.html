@@ -878,9 +878,21 @@ async function employeeEngineLoop(){
 }
 async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
- if(!address||!provider){employeeEngineUi("WALLET REQUIRED","Connect the authorized Base smart wallet first.");return;}
- if(!$("operator").value.trim()){employeeEngineUi("OPERATOR SETUP REQUIRED","An operator must enter the server LIVE_OPERATOR_TOKEN in the private operator console before START.");return;}
+ if(!address||!provider){employeeEngineUi("WALLET REQUIRED","Connect the authorized wallet first using Connect wallet. No transaction was sent.");return;}
  try{
+  // Never let START inherit Ethereum Mainnet or trust a stale UI network label.
+  const observedChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
+  if(observedChain!==8453){
+   employeeEngineUi("SWITCHING TO BASE","MetaMask is on "+networkName(observedChain)+" (chain "+observedChain+"). Switching to Base Mainnet (8453) before engine start.");
+   await switchMetaMaskNetwork(8453);
+  }
+  activeChainId=8453;
+  const verifiedChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
+  if(verifiedChain!==8453)throw new Error("Network check failed: MetaMask reports chain "+verifiedChain+". Select Base Mainnet (8453) and reconnect.");
+  const accounts=await provider.request({method:"eth_accounts"});
+  if(!Array.isArray(accounts)||!accounts.some(a=>String(a).toLowerCase()===AUTHORIZED_WALLET.toLowerCase()))
+   throw new Error("The designated AILENE account is not authorized in MetaMask. Reconnect that account.");
+  if(!$("operator").value.trim()){employeeEngineUi("OPERATOR SETUP REQUIRED","Server operator authorization is still required. No transaction was sent.");return;}
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok||!status.configured)throw new Error("Base execution server is not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
