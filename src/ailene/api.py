@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .engine import rank_m311_decisions
 from .m311_population import MAX_LANES, M311Lane
+from .agent_pool import configure_lane_count, pool_status
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest
 from .rpc_providers import probe_rpc_providers, rpc_read
@@ -153,6 +154,23 @@ async def close_provider_client() -> None:
         await _provider_http.aclose()
     _provider_http = None
 
+
+
+class AgentPoolConfigRequest(BaseModel):
+    lane_count: int = Field(ge=1, le=1000)
+
+
+@app.get("/api/m311/agent-pool")
+def m311_agent_pool_status():
+    return pool_status()
+
+
+@app.post("/api/m311/agent-pool/configure")
+def m311_agent_pool_configure(request: AgentPoolConfigRequest):
+    try:
+        return configure_lane_count(request.lane_count)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class M311LaneInput(BaseModel):
