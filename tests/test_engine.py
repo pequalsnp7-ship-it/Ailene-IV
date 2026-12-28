@@ -26,13 +26,13 @@ def request() -> OpportunityRequest:
     )
 
 
-def test_base_uses_supplied_live_gas_estimate_in_net_profit():
+def test_base_gas_estimate_is_telemetry_not_a_route_cost():
     opportunity = analyze_opportunity(request())
     assert opportunity.gross_spread_bps == Decimal("100.00")
     assert opportunity.gas_diagnostic_usd == Decimal("0.05")
-    assert opportunity.total_cost_bps == Decimal("25.00")
-    assert opportunity.net_edge_bps == Decimal("75.00")
-    assert opportunity.estimated_net_profit_usd == Decimal("0.7500")
+    assert opportunity.total_cost_bps == Decimal("20.00")
+    assert opportunity.net_edge_bps == Decimal("80.00")
+    assert opportunity.estimated_net_profit_usd == Decimal("0.8000")
     assert opportunity.gas_estimate_source == "live_base_gas_and_pimlico_estimate"
 
 
@@ -59,21 +59,25 @@ def test_stale_quotes_are_rejected():
     assert not decision.approved
 
 
-def test_stale_gas_estimate_rejects_route():
+def test_stale_gas_estimate_does_not_reject_fresh_quotes():
     req = request()
     req.gas_estimate_observed_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     opportunity = analyze_opportunity(req)
-    assert opportunity.is_stale
+    assert not opportunity.is_stale
 
 
-def test_zero_gas_estimate_is_rejected():
-    from pydantic import ValidationError
-    import pytest
-
+def test_missing_or_zero_gas_estimate_is_allowed_as_telemetry():
     payload = request().model_dump()
     payload["estimated_gas_usd"] = Decimal("0")
-    with pytest.raises(ValidationError):
-        OpportunityRequest(**payload)
+    opportunity_request = OpportunityRequest(**payload)
+    opportunity = analyze_opportunity(opportunity_request)
+    assert opportunity.gas_diagnostic_usd == Decimal("0")
+    assert opportunity.estimated_net_profit_usd > 0
+    payload["estimated_gas_usd"] = None
+    payload["gas_estimate_source"] = None
+    payload["gas_estimate_observed_at"] = None
+    opportunity_request = OpportunityRequest(**payload)
+    assert analyze_opportunity(opportunity_request).gas_diagnostic_usd is None
 
 
 def test_non_base_uses_supplied_gas_estimate():
@@ -82,4 +86,4 @@ def test_non_base_uses_supplied_gas_estimate():
     req.sell = MarketQuote(**{**req.sell.model_dump(), "chain": "ethereum"})
     opportunity = analyze_opportunity(req)
     assert opportunity.gas_diagnostic_usd == Decimal("0.05")
-    assert opportunity.total_cost_bps == Decimal("25.00")
+    assert opportunity.total_cost_bps == Decimal("20.00")
