@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info:
+  title: AILENE IV Live Trading Bridge
+  version: 1.0.0
+  description: >-
+    Shared OpenAPI contract for ChatGPT Actions, Google Gemini function calling,
+    and other API-capable agents. Executes the existing Base USDC/WETH atomic
+    Uniswap-to-Sushi route through AILENE IV. Credentials are supplied by the
+    calling platform and are never embedded in this document.
+servers:
+  - url: https://ailene-iv-live-console.onrender.com
+    description: AILENE IV production service
+security:
+  - operatorBearer: []
+paths:
+  /health:
+    get:
+      operationId: getAileneHealth
+      summary: Read service health
+      security: []
+      responses:
+        '200':
+          description: Service health
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  mode: { type: string }
+                  live_trading_enabled: { type: boolean }
+                  live_chain: { type: string }
+  /api/live/execute:
+    post:
+      operationId: executeAileneBaseTrade
+      summary: Execute one eligible Base USDC-WETH arbitrage cycle
+      description: >-
+        Submits one atomic USDC-to-WETH-to-USDC UserOperation only after live
+        quotes, return-leg simulation, positive net economics, operator
+        authorization, M-311 Boolean verification, and live Pimlico sponsorship.
+        A pruned response means no UserOperation was submitted. A pending
+        response must never be retried until its UserOperation status is checked.
+        A confirmed response includes the Base transaction hash and explorer URL.
+      x-google-displayName: Execute AILENE IV Base trade
+      x-openai-isConsequential: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [wallet_address]
+              properties:
+                wallet_address:
+                  type: string
+                  description: Designated AILENE owner EOA address.
+                  pattern: '^0x[a-fA-F0-9]{40}$'
+                chain_id:
+                  type: integer
+                  enum: [8453]
+                  default: 8453
+                amount_usdc:
+                  type: string
+                  default: '5'
+                  description: USDC input amount, decimal string with up to 6 decimals.
+                token_out:
+                  type: string
+                  default: '0x4200000000000000000000000000000000000006'
+                  description: Base WETH contract address; other output tokens are not enabled for this executor.
+      responses:
+        '200':
+          description: Route pruned, pending, failed, or confirmed. Inspect state before any retry.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [pruned, pending, failed, confirmed]
+                  route:
+                    type: object
+                    additionalProperties: true
+                  m311:
+                    type: object
+                    additionalProperties: true
+                  execution:
+                    type: object
+                    additionalProperties: true
+                  explorer:
+                    type: string
+                    format: uri
+                  message:
+                    type: string
+        '401': { description: Invalid operator token }
+        '409': { description: Execution cycle already in flight }
+        '422': { description: Invalid request or unsupported route }
+        '502': { description: Provider, sponsorship, or submission error }
+        '503': { description: Live execution is not configured }
+        '504': { description: Bridge timed out; inspect operation status before retrying }
+components:
+  securitySchemes:
+    operatorBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: AILENE operator token
