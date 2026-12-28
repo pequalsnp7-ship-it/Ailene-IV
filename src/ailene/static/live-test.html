@@ -137,6 +137,32 @@ details.console{display:none!important}
  <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
 </section>
 
+<section class="panel" id="m311AgentTeam" style="margin:18px 0;border-color:#7964a8">
+ <div class="panel-head"><h2><span class="live-dot"></span>ASHLYNN NSIS · M-311 agent team</h2><span class="mono" id="agentPoolState">POOL STANDBY</span></div>
+ <p class="small">Boolean encoding → PHG / Grassmannian → IHO / SEB → Newton Rotor → adaptive population → route economics → independent verification.</p>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <label for="agentLaneCount" class="small">Configured lanes</label>
+  <select id="agentLaneCount" style="max-width:150px;background:#101820;color:#eee;border:1px solid #536276;padding:9px;border-radius:6px">
+   <option>25</option><option>50</option><option selected>100</option><option>150</option><option>250</option><option>500</option><option>750</option><option>1000</option>
+  </select>
+  <button id="applyAgentLanes" type="button">APPLY SCALE</button>
+ </div>
+ <div style="margin-top:14px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <strong id="agentLaneReadout">100 / 1,000 lanes configured</strong>
+  <span class="mono" id="agentVolumeReadout">10% CAPACITY</span>
+ </div>
+ <div role="progressbar" aria-label="Configured M-311 lane capacity" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="100" id="agentVolumeTrack" style="height:14px;background:#202a38;border:1px solid #4a5870;border-radius:20px;overflow:hidden;margin-top:7px">
+  <div id="agentVolumeBar" style="height:100%;width:10%;background:linear-gradient(90deg,#5cc8df,#a98cf4);border-radius:20px"></div>
+ </div>
+ <div class="small" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:14px">
+  <div>Logical coordination capacity<br><strong>77 trillion</strong></div>
+  <div>Physical workers active<br><strong id="agentWorkers">0 · not started</strong></div>
+  <div>Evaluations completed<br><strong id="agentEvaluations">0 · not yet measured</strong></div>
+ </div>
+ <div id="agentRoles" class="small" style="margin-top:12px;line-height:1.8">Loading Boolean encoder, geometry, SEB, population, route-scout, economics and verifier roles…</div>
+ <p class="small" id="agentPoolNote" style="margin-top:10px">77 trillion describes logical coordination capacity, not 77 trillion physical processes. The lane bar shows configured capacity, not completed work.</p>
+</section>
+
 <section id="marketFloor">
  <div class="floor-title"><h2>Market archive · historical trading floors</h2><p>Historical reference material beneath the live market board</p></div>
  <div class="tv-wrap"><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div><div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><span class="blue-text">Market data by TradingView</span></a></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js" async>{"symbols":[{"proName":"SP:SPX","title":"S&P 500"},{"proName":"NYMEX:CL1!","title":"WTI Crude"},{"proName":"COMEX:GC1!","title":"Gold"},{"proName":"NASDAQ:AAPL","title":"Apple"},{"proName":"NASDAQ:MSFT","title":"Microsoft"},{"proName":"NASDAQ:NVDA","title":"NVIDIA"},{"proName":"NYSE:XOM","title":"Exxon Mobil"}],"showSymbolLogo":true,"isTransparent":true,"displayMode":"adaptive","colorTheme":"dark","locale":"en"}</script></div></div>
@@ -924,6 +950,36 @@ function stopEmployeeEngine(){
 }
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
+
+
+async function refreshM311AgentPool(){
+ const state=$("agentPoolState");
+ try{
+  const response=await fetch("/api/m311/agent-pool",{cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||"Agent-pool status unavailable");
+  $("agentLaneCount").value=String(data.lane_count);
+  $("agentLaneReadout").textContent=data.lane_count+" / "+data.max_lanes+" lanes configured";
+  $("agentVolumeReadout").textContent=data.lane_capacity_percent+"% CAPACITY";
+  $("agentVolumeBar").style.width=data.lane_capacity_percent+"%";
+  $("agentVolumeTrack").setAttribute("aria-valuenow",String(data.lane_count));
+  $("agentWorkers").textContent=data.volume.active_workers+" · not started";
+  $("agentEvaluations").textContent=data.volume.completed_evaluations+" · not yet measured";
+  $("agentRoles").textContent=data.agents.map(agent=>agent.name+" — "+agent.responsibility).join("  ·  ");
+  $("agentPoolNote").textContent=data.note;
+  state.textContent="CONFIGURED · STANDBY";
+ }catch(error){state.textContent="STATUS ERROR";$("agentPoolNote").textContent=error.message;}
+}
+$("applyAgentLanes").addEventListener("click",async()=>{
+ const button=$("applyAgentLanes");button.disabled=true;
+ try{
+  const response=await fetch("/api/m311/agent-pool/configure",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({lane_count:Number($("agentLaneCount").value)})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Lane configuration failed");
+  await refreshM311AgentPool();
+ }catch(error){$("agentPoolState").textContent="CONFIGURATION ERROR";$("agentPoolNote").textContent=error.message;}
+ finally{button.disabled=false;}
+});
+refreshM311AgentPool();
 
 $("refreshReadiness")?.addEventListener("click",refreshServerStatus);
 refreshServerStatus();
