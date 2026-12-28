@@ -544,8 +544,8 @@ async function refreshServerStatus(){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
     instruction:"Complete the server configuration: "+(status.missing_configuration||[]).join(", ")+". No transaction has been sent."});
   }else{
-   show({state:"SERVER READY — WAITING FOR WALLET CONNECTION",
-    instruction:"Connect the authorized wallet and request a fresh live quote. No trade has been sent."});
+   show({state:"SERVER READY — EIP-7702 EXECUTOR",
+    instruction:"Render signer + Pimlico are configured. START ENGINE submits the atomic sponsored batch from the authorized EOA; no browser wallet connection is required."});
   }
  }catch(error){show({state:"SERVER STATUS CHECK FAILED",error:error.message});}
 }
