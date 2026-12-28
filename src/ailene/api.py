@@ -1280,178 +1280,16 @@ async def live_execute(
     request: LiveSwapRequest,
     authorization: str | None = Header(default=None),
 ):
-    """Build, sponsor and submit one atomic Base USDC→WETH→USDC UserOperation."""
+    """Legacy server-signer route is disabled; execution requires the human wallet flow."""
     _operator(authorization, request.chain_id)
-    wallet, token_out, amount, chain_id, token_in = _validate_live_request(request)
-    if chain_id != 8453 or token_out.lower() != WETH_BASE.lower():
-        raise HTTPException(status_code=422, detail="The autonomous executor is restricted to Base USDC/WETH.")
-    if _live_execution_lock.locked():
-        raise HTTPException(status_code=409, detail="An execution cycle is already in flight; refusing a duplicate.")
-    async with _live_execution_lock:
-        check = await live_check_approval(request, authorization)
-        quote_data = await live_quote(request, authorization)
-        if quote_data.get("routing") and quote_data["routing"] != "CLASSIC":
-            raise HTTPException(status_code=422, detail="Uniswap returned a non-CLASSIC route; no batch submitted.")
-        quote = quote_data.get("quote") or {}
-        minimum_weth = str((quote.get("output") or {}).get("minimumAmount") or "")
-        if not minimum_weth.isdigit() or int(minimum_weth) <= 0:
-            raise HTTPException(status_code=502, detail="Uniswap quote has no positive minimum WETH output.")
-        permit_data = quote_data.get("permitData")
-        signature = None
-        if permit_data:
-            try:
-                from eth_account.messages import encode_typed_data
-                from .live import load_metamask_account
-                signer = load_metamask_account()
-                signable = encode_typed_data(full_message=permit_data)
-                signature = "0x" + bytes(signer.sign_message(signable).signature).hex()
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=502,
-                    detail=f"Could not sign Uniswap's exact permit payload with the configured owner key: {exc}",
-                ) from exc
-        swap_data = await live_swap_build(
-            LiveSwapBuildRequest(quote=quote, permit_data=permit_data, signature=signature),
-            authorization,
-        )
-        first_swap = swap_data.get("swap") or swap_data.get("swapTransaction")
-        if not isinstance(first_swap, dict):
-            raise HTTPException(status_code=502, detail="Uniswap did not return executable swap calldata.")
-        first_gas = str(swap_data.get("gasFee") or quote_data.get("swapGasFee") or "")
-        if not first_gas.isdigit() or int(first_gas) <= 0:
-            raise HTTPException(status_code=502, detail="Uniswap did not return a positive live first-leg gas estimate.")
-        approval = check.get("approval")
-        cancel = check.get("cancel")
-        approval_gas = 0
-        if approval:
-            fee = str(check.get("gasFee") or "")
-            if not fee.isdigit() or int(fee) <= 0:
-                raise HTTPException(status_code=502, detail="USDC approval gas estimate is missing.")
-            approval_gas += int(fee)
-        if cancel:
-            fee = str(check.get("cancelGasFee") or "")
-            if not fee.isdigit() or int(fee) <= 0:
-                raise HTTPException(status_code=502, detail="USDC allowance-reset gas estimate is missing.")
-            approval_gas += int(fee)
-        second_leg = await live_arbitrage_second_leg(
-            LiveArbitrageSecondLegRequest(
-                wallet_address=wallet,
-                chain_id=8453,
-                token_in=WETH_BASE,
-                amount_in=minimum_weth,
-                initial_amount_usdc=amount,
-                first_leg_gas_fee_wei=first_gas,
-                first_leg_approval_gas_fee_wei=str(approval_gas),
-                max_slippage=0.005,
-            ),
-            authorization,
-        )
-        if not second_leg.get("eligible"):
-            return {
-                "state": "pruned",
-                "route": second_leg,
-                "message": "No UserOperation submitted; conservative net return did not exceed actual costs.",
-            }
-
-        # M-311 execution gate: encode this one concrete route's Boolean state.
-        # The 1,000-lane research/proof endpoints are deliberately not invoked.
-        sponsorship_probe = await _probe_pimlico_sponsorship(chain_id)
-        m311_candidate = TradeSpaceCandidate(
-            candidate_id="base-usdc-weth-uniswap-sushi",
-            chain_supported=(chain_id == 8453),
-            asset_pair_supported=(token_in.lower() == USDC_BASE.lower()
-                                  and token_out.lower() == WETH_BASE.lower()),
-            venue_supported=(second_leg.get("buy_venue") == "Uniswap"
-                             and second_leg.get("sell_venue") == "Sushi"),
-            direction_supported=(second_leg.get("token_path") == ["USDC", "WETH", "USDC"]),
-            liquidity_sufficient=(int(minimum_weth) > 0
-                                  and int(second_leg.get("conservative_min_output_usdc_base_units", "0")) > 0),
-            fees_known=(second_leg.get("estimated_net_profit_usd") is not None
-                        and second_leg.get("estimated_total_sponsored_cost_usd") is not None),
-            # Telemetry only: deliberately excluded from the Boolean eligibility conjunction.
-            gas_cost_known=(int(first_gas) > 0
-                            and second_leg.get("gas_estimate_observed_at") is not None),
-            sponsorship_available=(sponsorship_probe.get("accepted") is True
-                                   and sponsorship_probe.get("broadcast") is False),
-            execution_enabled=(os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"),
-            route_policy_allowed=(Decimal(str(second_leg.get("estimated_net_profit_usd", "0"))) > 0),
-        )
-        m311_encoded = encode_trade_space([m311_candidate])
-        if not verify_trade_space_encoding([m311_candidate], m311_encoded):
-            raise HTTPException(status_code=502, detail="M-311 Boolean-state independent verification failed; no batch submitted.")
-        m311_required = (
-            m311_candidate.chain_supported,
-            m311_candidate.asset_pair_supported,
-            m311_candidate.venue_supported,
-            m311_candidate.direction_supported,
-            m311_candidate.liquidity_sufficient,
-            m311_candidate.fees_known,
-            m311_candidate.sponsorship_available,
-            m311_candidate.execution_enabled,
-            m311_candidate.route_policy_allowed,
-        )
-        if not all(m311_required):
-            return {
-                "state": "pruned",
-                "route": second_leg,
-                "m311": {
-                    "verified": True,
-                    "candidate_id": m311_candidate.candidate_id,
-                    "boolean_state_sha256": m311_encoded.state_sha256,
-                    "factors": {name: getattr(m311_candidate, name) for name in m311_encoded.factor_names},
-                    "sponsorship_probe": sponsorship_probe,
-                },
-                "message": "M-311 Boolean admissibility gate pruned this route; no UserOperation submitted.",
-            }
-
-        def tx_call(tx: dict[str, Any], label: str) -> dict[str, str]:
-            if not isinstance(tx, dict) or not re.fullmatch(r"0x[a-fA-F0-9]{40}", str(tx.get("to") or "")):
-                raise HTTPException(status_code=502, detail=f"{label} target address is invalid.")
-            data = str(tx.get("data") or "")
-            if not re.fullmatch(r"0x(?:[0-9a-fA-F]{2})+", data):
-                raise HTTPException(status_code=502, detail=f"{label} calldata is invalid.")
-            value = str(tx.get("value") or "0")
-            if value not in {"0", "0x0", "0x00"}:
-                raise HTTPException(status_code=422, detail=f"{label} unexpectedly requires native value.")
-            return {"to": str(tx["to"]), "data": data, "value": "0"}
-
-        calls: list[dict[str, str]] = []
-        if cancel:
-            calls.append(tx_call(cancel, "USDC allowance reset"))
-        if approval:
-            calls.append(tx_call(approval, "USDC approval"))
-        calls.append(tx_call(first_swap, "Uniswap swap"))
-        calls.append(tx_call(second_leg.get("approval_call"), "WETH approval"))
-        calls.append(tx_call(second_leg.get("swap_call"), "Sushi swap"))
-        execution = await _submit_pimlico_batch(calls, wallet)
-        state = execution.get("state")
-        if state == "pending":
-            return {
-                "state": "pending",
-                "route": second_leg,
-                "execution": execution,
-                "message": "UserOperation accepted; receipt not yet confirmed. Do not resubmit.",
-            }
-        if state == "failed" or execution.get("success") is False:
-            return {"state": "failed", "route": second_leg, "execution": execution}
-        if state != "confirmed" or not execution.get("transactionHash"):
-            raise HTTPException(
-                status_code=502,
-                detail="Submission returned no confirmed transaction receipt. Do not resubmit until status is checked.",
-            )
-        return {
-            "state": "confirmed",
-            "route": second_leg,
-            "m311": {
-                "verified": True,
-                "candidate_id": m311_candidate.candidate_id,
-                "boolean_state_sha256": m311_encoded.state_sha256,
-                "factors": {name: getattr(m311_candidate, name) for name in m311_encoded.factor_names},
-                "gas_cost_known_is_telemetry_only": True,
-            },
-            "execution": execution,
-            "explorer": "https://basescan.org/tx/" + execution["transactionHash"],
-        }
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Human approval required. Server-side unattended execution is disabled. "
+            "Prepare the route in /live, review the exact atomic batch, then approve it "
+            "in the connected Base wallet. No transaction was submitted."
+        ),
+    )
 
 
 # Provider-neutral agent bridge: one authenticated REST contract for ChatGPT,
@@ -1461,7 +1299,7 @@ _AGENT_OPENAPI = {
     "info": {
         "title": "AILENE IV Agent Bridge",
         "version": "1.0.0",
-        "description": "Authenticated Base USDC/WETH quote and execution interface. Live execution submits a real on-chain UserOperation."
+        "description": "Authenticated AILENE operations for ChatGPT and Gemini. Agents may inspect status and obtain quotes. Trade submission is blocked at the API boundary; a human must review the exact route in the AILENE console and approve the atomic batch in the connected Base wallet."
     },
     "servers": [{"url": "https://ailene-iv-live-console.onrender.com"}],
     "security": [{"BearerOperator": []}],
@@ -1488,15 +1326,14 @@ _AGENT_OPENAPI = {
         "/api/agent/v1/execute": {
             "post": {
                 "operationId": "executeAileneTrade",
-                "summary": "Execute one Base USDC/WETH arbitrage cycle and wait for its receipt",
-                "description": "This submits a real transaction when eligible. The server enforces its configured owner, sponsorship, route, slippage, and $5,000,000 hard notional cap. A confirmed response includes a transaction hash.",
+                "summary": "Request a trade; human wallet approval is required",
+                "description": "This agent endpoint never submits a transaction. It returns HTTP 403 with instructions to review the route in the authenticated AILENE console and approve the atomic batch in the connected Base wallet. The wallet confirmation is the required human approval.",
                 "requestBody": {"required": True, "content": {"application/json": {
                     "schema": {"$ref": "#/components/schemas/LiveSwapRequest"}
                 }}},
                 "responses": {
-                    "200": {"description": "Execution result, including confirmed receipt when successful"},
-                    "409": {"description": "An execution cycle is already in flight"},
-                    "422": {"description": "Request or route is not eligible"}
+                    "403": {"description": "Human wallet approval required; no transaction submitted"},
+                    "401": {"description": "Operator authentication required"}
                 }
             }
         }
@@ -1546,7 +1383,14 @@ async def agent_quote(request: LiveSwapRequest,
 async def agent_execute(request: LiveSwapRequest,
                         authorization: str | None = Header(default=None)):
     _operator(authorization, request.chain_id)
-    return await live_execute(request, authorization)
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Human approval required. The voice agent can prepare and explain a trade, "
+            "but cannot submit it. Open /live, review the exact route, and approve the "
+            "atomic transaction in the connected Base wallet. No transaction was submitted."
+        ),
+    )
 
 
 @app.post("/api/m311/rank")
