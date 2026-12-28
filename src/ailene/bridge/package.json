@@ -1,0 +1,10 @@
+{
+  "name": "ailene-iv-execution-bridge",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.0.0" },
+  "dependencies": {
+    "permissionless": "^0.2.24",
+    "viem": "^2.28.0"
+  }
+}
