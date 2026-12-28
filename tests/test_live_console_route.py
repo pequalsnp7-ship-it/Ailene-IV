@@ -146,7 +146,7 @@ def test_live_console_module_script_has_valid_javascript(monkeypatch):
 
 
 def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison(monkeypatch):
-    page = TestClient(app).get("/live").text
+    page = authenticated_client(monkeypatch).get("/live").text
     assert 'id="quoteCoverageDesk"' in page
     assert 'id="quoteTokenIn"' in page
     assert 'id="quoteTokenOut"' in page
