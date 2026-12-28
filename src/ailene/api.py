@@ -24,6 +24,11 @@ from .engine import rank_m311_decisions
 from .m311_population import LANE_COUNT, M311Lane
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest
+from .m311_trade_space import (
+    TradeSpaceCandidate,
+    encode_trade_space,
+    verify_trade_space_encoding,
+)
 from .rpc_providers import probe_rpc_providers, rpc_read
 from .live import (
     USDC_MAINNET,
@@ -1348,6 +1353,57 @@ async def live_execute(
                 "message": "No UserOperation submitted; conservative net return did not exceed actual costs.",
             }
 
+        # M-311 execution gate: encode this one concrete route's Boolean state.
+        # The 1,000-lane research/proof endpoints are deliberately not invoked.
+        sponsorship_probe = await _probe_pimlico_sponsorship(chain_id)
+        m311_candidate = TradeSpaceCandidate(
+            candidate_id="base-usdc-weth-uniswap-sushi",
+            chain_supported=(chain_id == 8453),
+            asset_pair_supported=(token_in.lower() == USDC_BASE.lower()
+                                  and token_out.lower() == WETH_BASE.lower()),
+            venue_supported=(second_leg.get("buy_venue") == "Uniswap"
+                             and second_leg.get("sell_venue") == "Sushi"),
+            direction_supported=(second_leg.get("token_path") == ["USDC", "WETH", "USDC"]),
+            liquidity_sufficient=(int(minimum_weth) > 0
+                                  and int(second_leg.get("conservative_min_output_usdc_base_units", "0")) > 0),
+            fees_known=(second_leg.get("estimated_net_profit_usd") is not None
+                        and second_leg.get("estimated_total_sponsored_cost_usd") is not None),
+            # Telemetry only: deliberately excluded from the Boolean eligibility conjunction.
+            gas_cost_known=(int(first_gas) > 0
+                            and second_leg.get("gas_estimate_observed_at") is not None),
+            sponsorship_available=(sponsorship_probe.get("accepted") is True
+                                   and sponsorship_probe.get("broadcast") is False),
+            execution_enabled=(os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"),
+            route_policy_allowed=(Decimal(str(second_leg.get("estimated_net_profit_usd", "0"))) > 0),
+        )
+        m311_encoded = encode_trade_space([m311_candidate])
+        if not verify_trade_space_encoding([m311_candidate], m311_encoded):
+            raise HTTPException(status_code=502, detail="M-311 Boolean-state independent verification failed; no batch submitted.")
+        m311_required = (
+            m311_candidate.chain_supported,
+            m311_candidate.asset_pair_supported,
+            m311_candidate.venue_supported,
+            m311_candidate.direction_supported,
+            m311_candidate.liquidity_sufficient,
+            m311_candidate.fees_known,
+            m311_candidate.sponsorship_available,
+            m311_candidate.execution_enabled,
+            m311_candidate.route_policy_allowed,
+        )
+        if not all(m311_required):
+            return {
+                "state": "pruned",
+                "route": second_leg,
+                "m311": {
+                    "verified": True,
+                    "candidate_id": m311_candidate.candidate_id,
+                    "boolean_state_sha256": m311_encoded.state_sha256,
+                    "factors": {name: getattr(m311_candidate, name) for name in m311_encoded.factor_names},
+                    "sponsorship_probe": sponsorship_probe,
+                },
+                "message": "M-311 Boolean admissibility gate pruned this route; no UserOperation submitted.",
+            }
+
         def tx_call(tx: dict[str, Any], label: str) -> dict[str, str]:
             if not isinstance(tx, dict) or not re.fullmatch(r"0x[a-fA-F0-9]{40}", str(tx.get("to") or "")):
                 raise HTTPException(status_code=502, detail=f"{label} target address is invalid.")
@@ -1386,6 +1442,13 @@ async def live_execute(
         return {
             "state": "confirmed",
             "route": second_leg,
+            "m311": {
+                "verified": True,
+                "candidate_id": m311_candidate.candidate_id,
+                "boolean_state_sha256": m311_encoded.state_sha256,
+                "factors": {name: getattr(m311_candidate, name) for name in m311_encoded.factor_names},
+                "gas_cost_known_is_telemetry_only": True,
+            },
             "execution": execution,
             "explorer": "https://basescan.org/tx/" + execution["transactionHash"],
         }
