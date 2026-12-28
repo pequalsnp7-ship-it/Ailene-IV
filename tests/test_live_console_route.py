@@ -271,3 +271,19 @@ def test_public_token_decimals_uses_base_rpc(monkeypatch):
     assert response.status_code == 200
     assert response.json()["decimals"] == 8
     assert response.json()["provider"] == "publicnode"
+
+
+def test_pimlico_bridge_assets_are_packaged_and_node_syntax_is_valid():
+    from pathlib import Path
+    import shutil
+    import subprocess
+    import ailene.api as api
+
+    bridge = Path(api.__file__).resolve().parent / "bridge"
+    script = bridge / "execute.mjs"
+    assert script.is_file()
+    assert (bridge / "package.json").is_file()
+    node = shutil.which("node")
+    assert node, "nodejs-wheel should provide the Node runtime"
+    checked = subprocess.run([node, "--check", str(script)], capture_output=True, text=True, check=False)
+    assert checked.returncode == 0, checked.stderr
