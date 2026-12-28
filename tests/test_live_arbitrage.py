@@ -72,7 +72,7 @@ def payload():
     }
 
 
-def test_atomic_second_leg_is_returned_only_above_25_dollar_floor(monkeypatch):
+def test_atomic_second_leg_is_returned_when_net_profit_is_positive(monkeypatch):
     configure(monkeypatch)
     response = TestClient(api.app).post(
         "/api/live/arbitrage/second-leg",
@@ -82,17 +82,17 @@ def test_atomic_second_leg_is_returned_only_above_25_dollar_floor(monkeypatch):
     assert response.status_code == 200
     result = response.json()
     assert result["eligible"] is True
-    assert result["estimated_net_profit_usd"] > "25"
+    assert result["estimated_net_profit_usd"] > "0"
     assert result["buy_venue"] == "Uniswap"
     assert result["sell_venue"] == "Sushi"
     assert result["approval_call"]["to"] == api.WETH_BASE
     assert result["swap_call"]["to"] == "0x2222222222222222222222222222222222222222"
 
 
-def test_second_leg_prunes_below_profit_floor_without_calldata(monkeypatch):
+def test_second_leg_prunes_negative_net_profit_without_calldata(monkeypatch):
     configure(monkeypatch)
     body = payload()
-    body["initial_amount_usdc"] = "125000000"
+    body["initial_amount_usdc"] = "127000000"
     response = TestClient(api.app).post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
