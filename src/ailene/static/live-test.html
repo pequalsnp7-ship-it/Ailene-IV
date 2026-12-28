@@ -130,6 +130,8 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
  </div>
  <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Server execution mode. Sign in once; the server uses its protected owner key and operator authorization.</p>
+ <div id="readinessChecks" class="small" role="status" aria-live="polite" style="margin-top:10px;padding:10px;border:1px solid #34465b;border-radius:8px">Checking Base server configuration…</div>
+ <button id="refreshReadiness" type="button" style="margin-top:8px">REFRESH SERVER READINESS</button>
  <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
 </section>
 
@@ -538,6 +540,10 @@ async function refreshServerStatus(){
   const status=await response.json();
   if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
   window.__ailenePolicyId=status.sponsorship_policy_id||null;
+  const checks=status.provider_readiness||{};
+  const checkNames=[["Uniswap API key","uniswap_api_key"],["Pimlico Base RPC","pimlico_rpc"],["Pimlico sponsorship policy","pimlico_sponsorship_policy"],["Operator authorization","operator_authorization"],["Live trading enabled","live_trading_enabled"]];
+  const checkHtml=checkNames.map(([label,key])=>'<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0"><span>'+label+'</span><strong style="color:'+(checks[key]?'#8ff0b4':'#ffb0b7')+'">'+(checks[key]?'READY':'MISSING')+'</strong></div>').join("");
+  const readiness=$("readinessChecks");if(readiness)readiness.innerHTML='<strong>BASE MAINNET · LIVE READINESS</strong>'+checkHtml;
   if(!status.configured){
    show({state:"SERVER NOT READY — NO TRADE CAN BE SUBMITTED",
     instruction:"Complete the server configuration: "+(status.missing_configuration||[]).join(", ")+". No transaction has been sent."});
@@ -900,5 +906,6 @@ function stopEmployeeEngine(){
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
 
+$("refreshReadiness")?.addEventListener("click",refreshServerStatus);
 refreshServerStatus();
 </script></body></html>
