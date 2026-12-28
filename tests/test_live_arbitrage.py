@@ -149,6 +149,12 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
         return {
             "eligible": True,
             "estimated_net_profit_usd": "0.02",
+            "estimated_total_sponsored_cost_usd": "0.001",
+            "conservative_min_output_usdc_base_units": "5100000",
+            "gas_estimate_observed_at": "2026-12-28T10:00:00+00:00",
+            "buy_venue": "Uniswap",
+            "sell_venue": "Sushi",
+            "token_path": ["USDC", "WETH", "USDC"],
             "approval_call": {"to": api.WETH_BASE, "data": "0x3333", "value": "0"},
             "swap_call": {
                 "to": "0x5555555555555555555555555555555555555555",
