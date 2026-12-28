@@ -92,7 +92,7 @@ def scan_profitable_routes(
         if opportunity.is_stale:
             reason = "stale executable quote"
         elif opportunity.estimated_net_profit_usd <= min_net_profit_usd:
-            reason = "projected net profit is not positive after venue fees, slippage, and gas"
+            reason = "projected net profit is not positive after venue fees and slippage"
         results.append(RouteLaneResult(
             lane_id=lane.lane_id,
             eligible=reason is None,
