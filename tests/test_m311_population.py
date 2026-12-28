@@ -67,3 +67,36 @@ def test_m311_rank_api_accepts_demand_sized_population():
     payload = response.json()
     assert payload["lane_count"] == 2
     assert payload["ranked"][0]["solved"] is True
+
+
+
+def test_agent_pool_defaults_to_100_scalable_lanes_and_77t_logical_capacity():
+    from ailene.agent_pool import pool_status, configure_lane_count
+
+    configure_lane_count(100)
+    status = pool_status()
+    assert status["lane_count"] == 100
+    assert status["max_lanes"] == 1000
+    assert status["logical_agent_capacity"] == 77_000_000_000_000
+    assert status["execution_state"] == "configured_standby"
+    assert len(status["agents"]) >= 7
+
+
+def test_agent_pool_can_scale_up_and_down_without_fake_workers():
+    from ailene.agent_pool import pool_status, configure_lane_count
+
+    assert configure_lane_count(250)["lane_count"] == 250
+    status = configure_lane_count(40)
+    assert status["lane_count"] == 40
+    assert status["volume"]["active_workers"] == 0
+    assert status["volume"]["completed_evaluations"] == 0
+    configure_lane_count(100)
+
+
+def test_agent_pool_rejects_lane_count_outside_capacity():
+    from ailene.agent_pool import configure_lane_count
+
+    with pytest.raises(ValueError, match="between 1 and 1000"):
+        configure_lane_count(1001)
+    with pytest.raises(ValueError, match="between 1 and 1000"):
+        configure_lane_count(0)
