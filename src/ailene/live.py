@@ -68,6 +68,24 @@ def config_value(name: str, default: str = "") -> str:
         return default
 
 
+
+
+def config_source_status(name: str) -> dict[str, Any]:
+    """Return secret-source presence metadata only; never return secret values."""
+    env_present = bool(os.getenv(name, "").strip())
+    override = os.getenv(f"{name}_FILE", "").strip()
+    path = override or f"/etc/secrets/{name}"
+    try:
+        file_present = Path(path).is_file() and Path(path).stat().st_size > 0
+    except OSError:
+        file_present = False
+    return {
+        "environment_present": env_present,
+        "file_override_configured": bool(override),
+        "secret_file_present": file_present,
+        "source": "environment" if env_present else ("secret_file" if file_present else "unresolved"),
+    }
+
 def load_metamask_account():
     """Load the MetaMask EOA key from a protected env var or Render Secret File.
 
