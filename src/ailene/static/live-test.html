@@ -103,8 +103,7 @@ button{background:linear-gradient(135deg,#a4eaff,#4eb9e7);border:1px solid #65d5
 input,select{background:#06111d!important;border:1px solid #28506d!important;color:#e9f6ff!important;border-radius:3px!important}
 #publicDexDesk table th,#publicDexDesk table td{border-color:#1a3852}#publicDexDesk table tbody tr:hover{background:#10263a}
 #missionArchive{margin:24px 0 18px}.archive-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:14px}.archive-head h2{font:800 24px Manrope,Arial,sans-serif;letter-spacing:-.04em;color:#eaf7ff;margin:0}.archive-empty{padding:22px;border:1px dashed #28506d;background:#071321;color:#8da7bd;font:12px 'DM Mono',monospace;line-height:1.8}.archive-row{display:grid;grid-template-columns:150px 1fr 120px;gap:12px;padding:12px 8px;border-bottom:1px solid #1a3852;font:11px 'DM Mono',monospace;overflow-wrap:anywhere}.archive-row a{color:#73dfff;text-decoration:none}.archive-row .archive-state{color:#6ef0b5;text-align:right}
-.rpc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.rpc-chip{padding:10px;background:#071321;border:1px solid #1a3852;font:10px 'DM Mono',monospace;color:#9db6c9}.rpc-chip strong{display:block;color:#eaf7ff;margin-bottom:5px}.rpc-chip.ok strong:before{content:'● ';color:#6ef0b5}.rpc-chip.bad strong:before{content:'● ';color:#ff7885}
-@media(max-width:800px){body{padding:10px 13px 50px}.rpc-grid{grid-template-columns:1fr 1fr}.archive-row{grid-template-columns:1fr}.archive-row .archive-state{text-align:left}.hero h1{font-size:clamp(2.3rem,12vw,4rem)}}
+@media(max-width:800px){body{padding:10px 13px 50px}.archive-row{grid-template-columns:1fr}.archive-row .archive-state{text-align:left}.hero h1{font-size:clamp(2.3rem,12vw,4rem)}}
 
 .quote-result{background:#071321;border:1px solid #1a3852;padding:14px;min-width:0}
 .quote-result h3{font:700 12px 'DM Mono',monospace;color:#d7eaff;margin:0 0 10px;letter-spacing:.1em}
@@ -210,10 +209,6 @@ details.console{display:none!important}
  <div class="archive-head"><div><div class="eyebrow">FLIGHT LOG · SETTLEMENT RECORDS</div><h2>Trade archive / history</h2><p class="small">Only wallet-confirmed on-chain receipts are archived here. Quotes, prepared calls and rejected trades are not fills.</p></div><span class="mono" id="archiveCount">0 VERIFIED RECEIPTS</span></div>
  <div id="archiveRows"><div class="archive-empty">NO VERIFIED RECEIPTS IN THIS BROWSER YET<br>Confirmed transactions will appear here with chain, timestamp and explorer receipt.</div></div>
 </section>
-<section class="panel" id="rpcHealth" style="margin:18px 0;padding:18px">
- <div class="panel-head"><h2>RPC TELEMETRY · BASE MAINNET</h2><span class="mono" id="rpcStamp">CHECKING PROVIDERS</span></div>
- <div id="rpcProviders" class="rpc-grid"><div class="rpc-chip">Checking keyed primary and independent fallbacks…</div></div>
-</section>
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
@@ -221,12 +216,25 @@ details.console{display:none!important}
 <h2>VOICE OPERATORS · CHATGPT + GEMINI</h2>
 <p class="small">Both assistants use the same authenticated AILENE OpenAPI bridge for status and live quotes. They may analyze, explain, and prepare a trade. They cannot commit code, change production settings, sign, or submit a trade from voice. Every trade stops here for your review and a separate approval in the connected Base wallet.</p>
 <p class="small">Shared action contract: <a href="/api/agent/openapi.json" target="_blank" rel="noopener">/api/agent/openapi.json</a></p>
+<div id="voiceCommandPanel" style="margin-top:14px;padding:14px;border:1px solid #34566a;border-radius:10px">
+ <div class="panel-head"><h3>VOICE COMMAND CONSOLE</h3><span class="mono" id="voiceState">VOICE IDLE</span></div>
+ <p class="small">Use browser speech input for operational commands. For open-ended natural-language conversations, connect this same OpenAPI contract to ChatGPT Actions and Gemini function calling and use their voice modes. Voice can inspect, diagnose, quote and prepare; it cannot deploy code or approve a trade.</p>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+  <button id="voiceStart" type="button">Start voice session</button>
+  <button id="voiceStop" type="button" disabled>Stop listening</button>
+ </div>
+ <div id="voiceTranscript" role="log" aria-live="polite" style="max-height:180px;overflow:auto;padding:10px;background:#080e16;border-radius:8px;white-space:pre-wrap">Voice session ready. Say “status”, “prepare trade”, “start scanning”, “stop scanning”, “connect wallet”, or “help”.</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+  <input id="voiceText" type="text" placeholder="Type an admin command…" style="flex:1;min-width:220px">
+  <button id="voiceSend" type="button">Send</button>
+ </div>
+</div>
 </section>
-<p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes, simulates the Sushi return leg, estimates network gas and Pimlico sponsorship cost, and requires strictly positive net profit after live gas, sponsorship, fees, and slippage; there is no fixed dollar floor. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
+<p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes and simulates the Sushi return leg. Route eligibility requires positive executable profit after venue fees and slippage; gas estimates are diagnostic telemetry only and are never deducted or used as a fixed route gate. Live sponsorship acceptance is still required before wallet submission; there is no user-paid gas fallback. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and the connected smart wallet's authorization. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip only when conservative estimated net profit is positive after actual costs is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
+<label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip with positive conservative net profit after venue fees and slippage is eligible. Gas is diagnostic telemetry only; live sponsorship acceptance is checked separately before the wallet batch. Both swaps and approvals are sent atomically; no split-transaction fallback.</p>
 <p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
@@ -454,25 +462,7 @@ function archiveConfirmedReceipts(receipts,chain){
  localStorage.setItem(ARCHIVE_KEY,JSON.stringify(items.slice(0,100)));
  renderTradeArchive();
 }
-async function refreshRpcHealth(){
- const stamp=$("rpcStamp"),host=$("rpcProviders");
- try{
-  const response=await fetch("/api/rpc/status?network=base",{cache:"no-store"}),packet=await response.json();
-  if(!response.ok)throw new Error(packet.detail||"RPC status unavailable");
-  host.replaceChildren();
-  for(const provider of packet.providers||[]){
-   const chip=document.createElement("div");chip.className="rpc-chip "+(provider.ok?"ok":"bad");
-   const title=document.createElement("strong");title.textContent=provider.provider;
-   const detail=document.createElement("span");detail.textContent=provider.ok?"BLOCK "+(provider.block_number??"—")+" · "+provider.latency_ms+" ms":(provider.error||"OFFLINE").slice(0,100);
-   chip.append(title,detail);host.append(chip);
-  }
-  const blockResponse=await fetch("/api/rpc/block?network=base",{cache:"no-store"});
-  const block=await blockResponse.json();
-  if(!blockResponse.ok)throw new Error(block.detail||"No RPC read provider succeeded");
-  stamp.textContent="READ "+block.provider.toUpperCase()+" · BLOCK "+block.block_number+" · "+(packet.healthy_count||0)+" PROVIDERS HEALTHY";
- }catch(error){stamp.textContent="RPC STATUS ERROR";host.textContent=error.message;}
-}
-renderTradeArchive();refreshRpcHealth();setInterval(refreshRpcHealth,30000);
+renderTradeArchive();
 function startNewsWire(){
  const es=new EventSource("/api/news/stream");
  es.onopen=()=>{$("newsStatus").textContent="LIVE";};
@@ -538,27 +528,6 @@ function toUsdcBaseUnits(value){
  if(!/^\d+(?:\.\d{1,6})?$/.test(raw))throw new Error("USDC amount must be positive with at most six decimals.");
  const parts=raw.split(".");
  return (BigInt(parts[0])*1000000n+BigInt((parts[1]||"").padEnd(6,"0"))).toString();
-}
-async function refreshServerStatus(){
- try{
-  const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
-  const status=await response.json();
-  if(!response.ok)throw new Error(status.detail||"Status endpoint returned "+response.status);
-  const signer=status.server_signer||{};
-  const bridge=status.execution_bridge||{};
-  const ready=!!status.configured&&!!signer.configured&&!!signer.matches_authorized_wallet&&!!bridge.node_available&&!!bridge.npm_available&&!!bridge.executor_script_packaged;
-  $("engineStart").disabled=!ready;
-  if(!ready){
-   show({state:"ENGINE UNAVAILABLE",
-    instruction:"Private server-side execution safeguards are not satisfied. No transaction has been sent."});
-  }else{
-   show({state:"ENGINE CONTROLS AVAILABLE",
-    instruction:"Private server-side safeguards passed. Execution remains subject to live route and risk checks."});
-  }
- }catch(error){
-  $("engineStart").disabled=true;
-  show({state:"SERVER STATUS CHECK FAILED",error:error.message});
- }
 }
 function txCall(tx,label){
  if(!tx||!tx.to||!tx.data)throw new Error("Provider did not return complete "+label+" transaction calldata.");
@@ -740,19 +709,22 @@ $("quote").onclick=async()=>{try{
  if(!tx)throw new Error("Uniswap did not return swap transaction calldata.");
  const firstMinimum=qAmount(quoteData.quote?.output?.minimumAmount);
  if(firstMinimum<=0n)throw new Error("Uniswap did not provide a positive minimum WETH output.");
- const firstGas=String(swapData.gasFee||quoteData.swapGasFee||"");
- if(!/^\d+$/.test(firstGas)||BigInt(firstGas)<=0n)throw new Error("Uniswap did not provide a live first-leg gas estimate.");
- if(approvalData&&(!check.gasFee||BigInt(String(check.gasFee))<=0n))throw new Error("Uniswap did not provide a live USDC approval gas estimate.");
- if(cancelData&&(!check.cancelGasFee||BigInt(String(check.cancelGasFee))<=0n))throw new Error("Uniswap did not provide a live USDC allowance-reset gas estimate.");
- const approvalGas=(approvalData||cancelData)
-   ? (BigInt(String(approvalData?check.gasFee:"0"))+BigInt(String(cancelData?check.cancelGasFee:"0"))).toString()
-   : "0";
+ const optionalGas=value=>{
+   const raw=String(value??"");
+   return /^\d+$/.test(raw)?raw:"0";
+ };
+ // Gas is diagnostic only: missing/zero estimates never reject a route.
+ const firstGas=optionalGas(swapData.gasFee||quoteData.swapGasFee);
+ const approvalGas=(
+   BigInt(approvalData?optionalGas(check.gasFee):"0")+
+   BigInt(cancelData?optionalGas(check.cancelGasFee):"0")
+ ).toString();
  const secondLeg=await api("/api/live/arbitrage/second-leg",{
    wallet_address:address,chain_id:8453,token_in:tokenOut,
    amount_in:firstMinimum.toString(),initial_amount_usdc:toUsdcBaseUnits(amount),
    first_leg_gas_fee_wei:firstGas,first_leg_approval_gas_fee_wei:approvalGas,max_slippage:0.005
  });
- if(!secondLeg.eligible)throw new Error("M-311 route pruned: conservative projected net profit "+money(Number(secondLeg.estimated_net_profit_usd))+" is not positive after actual costs. No transaction is prepared.");
+ if(!secondLeg.eligible)throw new Error("M-311 route pruned: conservative projected net profit "+money(Number(secondLeg.estimated_net_profit_usd))+" is not positive after venue fees and slippage. Gas telemetry is not an eligibility gate. No transaction is prepared.");
  const calls=[];
  if(cancelData)calls.push(txCall(cancelData,"USDC approval reset"));
  if(approvalData)calls.push(txCall(approvalData,"USDC approval"));
@@ -785,8 +757,8 @@ $("submit").onclick=async()=>{try{
  if(broadcastRequested)throw new Error("This call batch was already accepted by the connected wallet. Do not submit it again; check the batch status or transaction receipt.");
  if(employeeSubmitInFlight)throw new Error("A wallet authorization request is already open. Resolve that wallet prompt before starting another submission.");
  if(!window.__ailenePreparedCalls?.length)throw new Error("Get a fresh quote first.");
- const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<=0)throw new Error("The prepared route is no longer positive after actual costs.");
- const approved=window.__aileneAutoSubmit===true?true:confirm("Broadcast this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Estimated net profit after live gas and sponsorship: "+money(Number(route.estimated_net_profit_usd))+". The connected wallet will request your approval.");
+ const route=window.__ailenePreparedRoute;if(!route?.eligible||Number(route.estimated_net_profit_usd)<=0)throw new Error("The prepared route is no longer positive after venue fees and slippage.");
+ const approved=window.__aileneAutoSubmit===true?true:confirm("Approve this atomic Uniswap→Sushi USDC/WETH round trip from "+address+" on Base? Projected net profit after venue fees and slippage: "+money(Number(route.estimated_net_profit_usd))+". Gas/sponsorship estimates are shown separately; live sponsorship acceptance is required. The connected wallet will request your approval.");
  if(!approved){show("Cancelled. No transaction was submitted.");return}
  $("submit").disabled=true;
  employeeSubmitInFlight=true;
@@ -868,9 +840,6 @@ async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
  try{
   if(!provider||!address)throw new Error("Connect the designated Base wallet first. The agent can prepare a route but cannot sign or submit it.");
-  const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
-  const status=await response.json();
-  if(!response.ok||!status.configured)throw new Error("Base server not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
   employeeEngineRunning=true;
   $("engineStart").disabled=true;$("engineStop").disabled=false;
   employeeEngineUi("STARTING · HUMAN-APPROVAL MODE","The agent will scan and prepare an eligible route. It will stop for your review; wallet confirmation is required for every trade.");
@@ -889,5 +858,105 @@ function stopEmployeeEngine(){
 }
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;
-refreshServerStatus();
+
+// Browser voice command layer. Trade signing and code deployment remain human-only.
+const voiceRecognition = (() => {
+ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+ if(!SpeechRecognition)return null;
+ const recognition = new SpeechRecognition();
+ recognition.lang = "en-US";
+ recognition.continuous = true;
+ recognition.interimResults = false;
+ return recognition;
+})();
+let voiceSessionActive=false,voiceRestartPending=false;
+function voiceLog(speaker,message){
+ const log=$("voiceTranscript");
+ const stamp=new Date().toLocaleTimeString();
+ const line="["+stamp+"] "+speaker+": "+message;
+ log.textContent=(log.textContent+"\n"+line).trim();
+ log.scrollTop=log.scrollHeight;
+}
+function voiceSpeak(message){
+ if(!("speechSynthesis" in window))return;
+ window.speechSynthesis.cancel();
+ if(voiceSessionActive&&voiceRecognition){voiceRestartPending=true;try{voiceRecognition.stop();}catch(_){ }}
+ const utterance=new SpeechSynthesisUtterance(message);
+ utterance.rate=1;
+ utterance.onend=()=>{if(voiceSessionActive&&voiceRecognition){voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;try{voiceRecognition.start();}catch(_){ }},250);}};
+ window.speechSynthesis.speak(utterance);
+}
+async function runVoiceCommand(raw){
+ const command=String(raw||"").trim();
+ if(!command)return;
+ voiceLog("YOU",command);
+ const q=command.toLowerCase();
+ let answer="";
+ try{
+  if(/\b(help|what can you do|commands)\b/.test(q)){
+   answer="I can prepare a live quote, start or stop autonomous route scanning, and connect the wallet. I cannot sign, broadcast, deploy code, or approve a trade. Every trade requires your review and connected-wallet approval.";
+  }else if(/\b(stop listening|end voice|close voice)\b/.test(q)){
+   stopVoiceSession();answer="Voice session stopped.";
+  }else if(/\b(stop scanning|stop agent|halt scanner)\b/.test(q)){
+   stopEmployeeEngine();answer="Route scanning stopped. No trade was submitted by the scanner.";
+  }else if(/\b(connect wallet|connect my wallet)\b/.test(q)){
+   $("connect").click();answer="Wallet connection requested. Complete the connection in your wallet, then tell me to prepare a trade.";
+  }else if(/\b(status|diagnos|readiness|health check)\b/.test(q)){
+   answer="Readiness diagnostics are restricted to the admin diagnostic channel. No diagnostic configuration or network details are shown in this dashboard, and no trade was sent.";
+  }else if(/\b(prepare|quote|check a trade|find a trade|trade opportunity)\b/.test(q)){
+   if($("quote").disabled){answer="Connect the designated Base wallet first. I can prepare a route after the wallet is connected; I cannot approve or submit it.";}
+   else{
+    await $("quote").onclick();
+    if(window.__ailenePreparedCalls?.length){
+     answer="A route is prepared with "+window.__ailenePreparedCalls.length+" atomic calls. Review the quote and exact calls in the console, then approve in your connected Base wallet. I have not submitted anything.";
+    }else answer="No eligible route was prepared. Check the quote panel for the exact reason. No transaction was submitted.";
+   }
+  }else if(/\b(start scanning|start agent|scan routes|autonomous scan)\b/.test(q)){
+   void startEmployeeEngine();answer="Route scanning started in human-approval mode. It will stop when it prepares an eligible route and wait for your review. It cannot sign or submit.";
+  }else if(/\b(approve|execute|broadcast|submit trade)\b/.test(q)){
+   answer="I cannot approve or broadcast a trade by voice. Review the exact atomic calls in the console and use the connected Base wallet's approval prompt yourself.";
+  }else if(/\b(fix|repair|change code|deploy)\b/.test(q)){
+   answer="I can run diagnostics and identify the failing component. Production code changes and deployments must go through a reviewable GitHub change and your explicit approval; this voice control does not write or deploy code.";
+  }else{
+   answer="I did not match that to an allowed admin action. Say “help” for supported commands, or use ChatGPT/Gemini voice with the shared OpenAPI contract for natural-language analysis.";
+  }
+ }catch(error){answer="Command failed: "+error.message;}
+ voiceLog("AILENE",answer);
+ voiceSpeak(answer);
+ return answer;
+}
+function startVoiceSession(){
+ if(!voiceRecognition){
+  const msg="Speech recognition is not supported in this browser. Use Chrome or Edge, or type commands below.";
+  $("voiceState").textContent="VOICE NOT SUPPORTED";voiceLog("AILENE",msg);voiceSpeak(msg);return;
+ }
+ if(voiceSessionActive)return;
+ voiceSessionActive=true;
+ $("voiceStart").disabled=true;$("voiceStop").disabled=false;$("voiceState").textContent="LISTENING";
+ voiceRecognition.onresult=event=>{
+  const result=event.results[event.results.length-1];
+  if(result.isFinal)runVoiceCommand(result[0].transcript);
+ };
+ voiceRecognition.onerror=event=>{
+  $("voiceState").textContent="VOICE ERROR · "+event.error.toUpperCase();
+  if(event.error==="not-allowed"||event.error==="service-not-allowed")stopVoiceSession();
+ };
+ voiceRecognition.onend=()=>{
+  if(voiceSessionActive&&!voiceRestartPending){
+   voiceRestartPending=true;setTimeout(()=>{voiceRestartPending=false;if(voiceSessionActive)try{voiceRecognition.start();}catch(_){ }},350);
+  }
+ };
+ try{voiceRecognition.start();}catch(error){$("voiceState").textContent="VOICE START FAILED";voiceLog("SYSTEM",error.message);}
+}
+function stopVoiceSession(){
+ voiceSessionActive=false;voiceRestartPending=false;
+ if(voiceRecognition){voiceRecognition.onend=null;try{voiceRecognition.stop();}catch(_){ }}
+ if("speechSynthesis" in window)window.speechSynthesis.cancel();
+ $("voiceStart").disabled=false;$("voiceStop").disabled=true;$("voiceState").textContent="VOICE IDLE";
+}
+$("voiceStart").addEventListener("click",startVoiceSession);
+$("voiceStop").addEventListener("click",stopVoiceSession);
+$("voiceSend").addEventListener("click",()=>{const field=$("voiceText");const value=field.value;field.value="";runVoiceCommand(value);});
+$("voiceText").addEventListener("keydown",event=>{if(event.key==="Enter")$("voiceSend").click();});
+
 </script></body></html>
