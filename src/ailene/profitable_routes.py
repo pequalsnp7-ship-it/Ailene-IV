@@ -74,11 +74,11 @@ def scan_profitable_routes(
     min_net_profit_usd: Decimal = MIN_NET_PROFIT_USD,
     max_quote_age_seconds: int = 15,
 ) -> tuple[RouteLaneResult, ...]:
-    """Evaluate 1,000 route lanes; return eligible routes first, best net profit first."""
-    if len(lanes) != ROUTE_LANE_COUNT:
-        raise ValueError(f"profitable-route scan requires exactly {ROUTE_LANE_COUNT} lanes")
+    """Evaluate up to 1,000 supplied route lanes; return eligible routes first, best net profit first."""
+    if not 1 <= len(lanes) <= ROUTE_LANE_COUNT:
+        raise ValueError(f"profitable-route scan requires between 1 and {ROUTE_LANE_COUNT} lanes")
     ids = [lane.lane_id for lane in lanes]
-    if len(set(ids)) != ROUTE_LANE_COUNT or any(type(i) is not int or i < 0 for i in ids):
+    if len(set(ids)) != len(lanes) or any(type(i) is not int or i < 0 for i in ids):
         raise ValueError("route lane IDs must be unique nonnegative integers")
     if min_net_profit_usd < Decimal("0"):
         raise ValueError("minimum projected net profit cannot be negative")
