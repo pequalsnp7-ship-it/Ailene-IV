@@ -116,6 +116,8 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 .quote-status.bad{border-color:#78404a;color:#ff9aa4}
 @media(max-width:800px){.quote-controls,.quote-result-grid{grid-template-columns:1fr!important}}
 .quote-custom{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}.quote-custom input{width:100%}@media(max-width:800px){.quote-custom{grid-template-columns:1fr}}
+/* The legacy browser-wallet console is retired; live execution uses the server-side bridge. */
+details.console{display:none!important}
 </style>
 </head>
 <body>
@@ -202,7 +204,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <div class="metric"><div class="name">ETH / USD · COINGECKO</div><div id="ethPrice" class="value">—</div><div id="ethChange" class="sub">Awaiting reference feed</div></div>
   <div class="metric"><div class="name">USDC / USD · COINGECKO</div><div id="usdcPrice" class="value">—</div><div class="sub">USD reference</div></div>
   <div class="metric"><div class="name">UNISWAP ROUTE</div><div id="routeState" class="value" style="font-size:1.2rem">—</div><div id="routeTime" class="sub">Executable quote feed</div></div>
- </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · connect wallet and operator token below to start quote stream</div></div>
+ </div><div class="mono" id="marketUpdated" style="margin-top:13px">Market stream idle · sign in once; the server supplies operator authorization from Render</div></div>
  <div class="panel"><div class="panel-head"><h2>Market news wire</h2><span id="newsStatus" class="mono">CONNECTING</span></div><div id="newsList" class="news-list"><div class="small">Loading headlines from crypto news publishers…</div></div></div>
 </section>
 
