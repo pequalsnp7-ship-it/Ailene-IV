@@ -839,18 +839,9 @@ async function employeeEngineLoop(){
    });
    const result=await response.json();
    if(!response.ok){
-    if(response.status===504||response.status===409){
-     employeeEngineRunning=false;
-     employeeEngineUi("STOPPED · CHECK EXECUTION",result.detail||"Execution state is uncertain. Check UserOperation status before restarting.");
-     break;
-    }
-    if(response.status===401||response.status===503||response.status===422){
-     employeeEngineRunning=false;
-     employeeEngineUi("ENGINE BLOCKED",result.detail||"Server execution configuration or authorization is not ready.");
-     break;
-    }
-    employeeEngineUi("ROUTE ERROR · RETRYING",result.detail||"Route preparation failed before a confirmed submission.");
-    await engineSleep(10000);continue;
+    employeeEngineRunning=false;
+    employeeEngineUi("STOPPED · EXECUTION ERROR",result.detail||"Server returned an error. Verify the UserOperation status before restarting.");
+    break;
    }
    if(result.state==="pruned"){
     employeeEngineUi("SCANNING · NO EDGE","Cycle "+employeeCycle+" · "+result.message);
@@ -874,8 +865,9 @@ async function employeeEngineLoop(){
    employeeEngineUi("STOPPED · UNKNOWN STATE","The executor returned an unrecognized state. Inspect the response before restarting.");
    show(result);break;
   }catch(error){
-   employeeEngineUi("ENGINE ERROR",error.message+" · Retrying only when no UserOperation acceptance was reported.");
-   await engineSleep(12000);
+   employeeEngineRunning=false;
+   employeeEngineUi("STOPPED · CHECK EXECUTION",error.message+" · Response state is uncertain; check UserOperation status before restarting.");
+   break;
   }
  }
  employeeEngineRunning=false;
