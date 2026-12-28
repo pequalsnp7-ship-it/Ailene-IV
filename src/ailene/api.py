@@ -105,7 +105,7 @@ async def _uniswap_post_pooled(
     require_live_configuration(chain_id)
     response = await _provider_client().post(
         f"{UNISWAP_URL}/{endpoint}",
-        headers={"x-api-key": os.environ["UNISWAP_API_KEY"], "accept": "application/json",
+        headers={"x-api-key": config_value("UNISWAP_API_KEY"), "accept": "application/json",
                  "content-type": "application/json"},
         json=payload,
     )
@@ -293,7 +293,6 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
             "executor_script_packaged": (Path(__file__).resolve().parent / "bridge" / "execute.mjs").is_file(),
         },
         "sponsorship_policy_id_configured": bool(pimlico_policy_id(chain_id)),
-        "sponsorship_policy_id": pimlico_policy_id(chain_id) or None,
     }
 
 
