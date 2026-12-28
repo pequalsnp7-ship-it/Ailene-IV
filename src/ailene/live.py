@@ -1,7 +1,4 @@
-"""Server-side Uniswap/Pimlico proxy for explicitly approved MetaMask swaps.
-
-No wallet keys are handled here. The browser wallet signs and submits every call.
-"""
+"""Server-side Uniswap/Pimlico proxy and protected MetaMask signer loader."""
 from __future__ import annotations
 
 import hashlib
@@ -9,11 +6,13 @@ import hmac
 import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import httpx
+from eth_account import Account
 
 USDC_MAINNET = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 WETH_MAINNET = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
@@ -53,6 +52,55 @@ def chain_config(chain_id: int) -> dict[str, str]:
         return CHAIN_CONFIG[int(chain_id)]
     except (KeyError, TypeError, ValueError):
         raise LiveExecutionUnavailable("Only Ethereum Mainnet (1) and Base (8453) are enabled for live swaps.") from None
+
+
+
+def load_metamask_account():
+    """Load the MetaMask EOA key from a protected env var or Render Secret File.
+
+    Preferred Render Secret File name: METAMASK_PRIVATE_KEY, mounted at
+    /etc/secrets/METAMASK_PRIVATE_KEY. An alternate path can be supplied with
+    METAMASK_PRIVATE_KEY_FILE. The key is never returned by any API or logged.
+    """
+    private_key = os.getenv("METAMASK_PRIVATE_KEY", "").strip()
+    if not private_key:
+        secret_path = os.getenv(
+            "METAMASK_PRIVATE_KEY_FILE", "/etc/secrets/METAMASK_PRIVATE_KEY"
+        ).strip()
+        try:
+            private_key = Path(secret_path).read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            raise LiveExecutionUnavailable(
+                "MetaMask signer secret is not mounted; add the METAMASK_PRIVATE_KEY Secret File."
+            ) from None
+    if private_key.startswith("0x"):
+        private_key = private_key[2:]
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", private_key):
+        raise LiveExecutionUnavailable("MetaMask signer secret has an invalid format.")
+    try:
+        account = Account.from_key(private_key)
+    except (ValueError, TypeError):
+        raise LiveExecutionUnavailable("MetaMask signer secret could not be loaded.") from None
+    if account.address.lower() != AUTHORIZED_WALLET.lower():
+        raise LiveExecutionUnavailable(
+            "MetaMask signer address does not match this deployment's authorized wallet."
+        )
+    return account
+
+
+def metamask_signer_status() -> dict[str, Any]:
+    """Return safe signer readiness metadata without exposing the private key."""
+    try:
+        account = load_metamask_account()
+    except LiveExecutionUnavailable as exc:
+        return {"configured": False, "matches_authorized_wallet": False, "error": str(exc)}
+    return {
+        "configured": True,
+        "matches_authorized_wallet": True,
+        "address": account.address,
+        "chain_id": 8453,
+        "signing_mode": "server-side EOA key loaded; smart-account batch submission not yet wired",
+    }
 
 
 def pimlico_rpc_url(chain_id: int = 1) -> str:
