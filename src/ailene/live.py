@@ -135,13 +135,33 @@ def pimlico_rpc_url(chain_id: int = 1) -> str:
 
 
 def pimlico_policy_id(chain_id: int = 1) -> str:
+    """Resolve the sponsorship policy from an explicit secret or the configured RPC URL.
+
+    Render commonly stores the complete Pimlico RPC URL (including its policy query
+    parameter) as a Secret File. Resolve that exact URL through config_value so
+    environment variables and mounted Secret Files follow the same path.
+    """
     config = chain_config(chain_id)
     configured = config_value(config["policy_env"])
     if configured:
-        return configured
+        return configured.strip()
+
     rpc_url = config_value(config["rpc_env"])
-    if rpc_url:
-        return parse_qs(urlparse(rpc_url).query).get("sponsorshipPolicyId", [""])[0]
+    if not rpc_url:
+        return ""
+
+    try:
+        query = parse_qs(urlparse(rpc_url).query, keep_blank_values=False)
+    except (TypeError, ValueError):
+        return ""
+
+    # Accept canonical Pimlico spelling and common case/underscore variants.
+    for key, values in query.items():
+        normalized = re.sub(r"[^a-z]", "", key.lower())
+        if normalized in {"sponsorshippolicyid", "policyid"}:
+            value = next((v.strip() for v in values if v and v.strip()), "")
+            if value:
+                return value
     return ""
 
 
