@@ -220,7 +220,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
-<button id="connect" type="button">Connect Base smart wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip with conservative estimated net profit of at least $25 is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
+<label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect MetaMask</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip with conservative estimated net profit of at least $25 is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
 <p id="wallet" class="small" role="status" aria-live="polite">Wallet: not connected</p><pre id="result" role="status" aria-live="polite" aria-atomic="true">Waiting.</pre>
 </div></details>
 </main>
@@ -604,37 +604,89 @@ async function connectedProviders(){
  }
  return connected[0]||null;
 }
-$("connect").onclick=async()=>{try{
- if(!window.ethereum)throw new Error("No injected EVM wallet was detected. Open this console in a browser with a compatible wallet.");
- let selected=await connectedProviders();
- if(!selected){
-  const candidates=Array.isArray(window.ethereum?.providers)?window.ethereum.providers:[window.ethereum];
-  const candidate=candidates[0];
-  if(!candidate)throw new Error("No injected EVM wallet provider was found.");
-  const accounts=await candidate.request({method:"eth_requestAccounts"});
-  if(!Array.isArray(accounts)||!accounts.length)throw new Error("Wallet connection returned no account.");
-  const caps=await candidate.request({method:"wallet_getCapabilities",params:[accounts[0],["0x2105"]]});
-  selected={provider:candidate,address:accounts[0],caps,compatible:false};
+const observedWalletProviders=new WeakSet();
+let activeChainId=null;
+function networkName(chainId){return chainId===1?"Ethereum Mainnet":chainId===8453?"Base Mainnet":"Unsupported network";}
+function hexChainId(chainId){return "0x"+Number(chainId).toString(16);}
+async function switchMetaMaskNetwork(targetChainId){
+ const network=targetChainId===1?{
+  chainId:"0x1",chainName:"Ethereum Mainnet",
+  nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+  rpcUrls:["https://ethereum-rpc.publicnode.com"],
+  blockExplorerUrls:["https://etherscan.io"]
+ }:{
+  chainId:"0x2105",chainName:"Base Mainnet",
+  nativeCurrency:{name:"Ether",symbol:"ETH",decimals:18},
+  rpcUrls:["https://mainnet.base.org"],
+  blockExplorerUrls:["https://basescan.org"]
+ };
+ try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:network.chainId}]});}
+ catch(error){
+  if(error?.code!==4902)throw error;
+  await provider.request({method:"wallet_addEthereumChain",params:[network]});
+  await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:network.chainId}]});
  }
- provider=selected.provider;address=selected.address;wallet=createWalletClient({transport:custom(provider)});
- const chainId=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
- if(chainId!==8453){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x2105"}]});}catch(_){throw new Error("Switch the selected wallet to Base (chain ID 8453).");}}
- const activeChain=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
- if(activeChain!==8453)throw new Error("The selected wallet is not connected to Base (8453).");
- const base=selected.caps?.["0x2105"]||{};
- const atomic=base.atomic?.status==="supported"||base.atomic?.status==="ready";
- const sponsored=base.paymasterService?.supported===true;
- $("wallet").textContent="Connected: "+address+" · Base";
- if(!atomic||!sponsored){
+ const actual=Number.parseInt(await provider.request({method:"eth_chainId"}),16);
+ if(actual!==targetChainId)throw new Error("MetaMask did not switch to "+networkName(targetChainId)+". Active chain ID: "+actual);
+}
+function watchMetaMask(providerInstance){
+ if(observedWalletProviders.has(providerInstance)||typeof providerInstance.on!=="function")return;
+ observedWalletProviders.add(providerInstance);
+ providerInstance.on("chainChanged",chainHex=>{
+  const next=Number.parseInt(chainHex,16);activeChainId=Number.isFinite(next)?next:null;
+  $("quote").disabled=true;$("submit").disabled=true;
+  window.__ailenePreparedCalls=null;
+  $("wallet").textContent=address?"Wallet "+address+" · "+networkName(activeChainId)+" · reconnect to refresh":"Wallet: not connected";
+  show({state:"NETWORK CHANGED — EXECUTION PAUSED",chain_id:activeChainId,network:networkName(activeChainId),instruction:"Press Connect MetaMask to re-check the account and network. No transaction was sent by this network change."});
+ });
+ providerInstance.on("accountsChanged",accounts=>{
+  address=Array.isArray(accounts)&&accounts.length?accounts[0]:null;
+  $("quote").disabled=true;$("submit").disabled=true;
+  window.__ailenePreparedCalls=null;broadcastRequested=false;callBatchId=null;
+  $("wallet").textContent=address?"Account changed: "+address+" · reconnect to refresh":"Wallet disconnected in MetaMask";
+  show({state:address?"ACCOUNT CHANGED — EXECUTION PAUSED":"WALLET DISCONNECTED",instruction:"Reconnect MetaMask before requesting another quote. No transaction was sent."});
+ });
+}
+$("connect").onclick=async()=>{
+ try{
+  const injected=window.ethereum;
+  const candidates=Array.isArray(injected?.providers)?injected.providers:[injected].filter(Boolean);
+  provider=candidates.find(candidate=>candidate?.isMetaMask===true);
+  if(!provider)throw new Error("MetaMask was not detected. Install or enable the MetaMask browser extension, then reload this page.");
+  const accounts=await provider.request({method:"eth_requestAccounts"});
+  if(!Array.isArray(accounts)||!accounts.length)throw new Error("MetaMask did not authorize an account.");
+  address=accounts[0];
+  wallet=createWalletClient({transport:custom(provider)});
+  watchMetaMask(provider);
+  const targetChainId=Number($("walletChain").value);
+  if(![1,8453].includes(targetChainId))throw new Error("Only Ethereum Mainnet (1) and Base Mainnet (8453) are supported.");
+  await switchMetaMaskNetwork(targetChainId);
+  activeChainId=targetChainId;
+  if(targetChainId===1){
+   $("quote").disabled=true;
+   $("wallet").textContent="Connected: "+address+" · Ethereum Mainnet";
+   show({state:"METAMASK CONNECTED — ETHEREUM MAINNET",wallet:address,chain:"Ethereum Mainnet",chain_id:1,authorization:"eth_requestAccounts granted",trading:"Wallet connection verified. AILENE's current automated arbitrage route is Base-only; Ethereum trading is not enabled.",note:"No transaction has been sent."});
+   return;
+  }
+  const caps=await provider.request({method:"wallet_getCapabilities",params:[address,["0x2105"]]});
+  const base=caps?.["0x2105"]||{};
+  const atomic=base.atomic?.status==="supported"||base.atomic?.status==="ready";
+  const sponsored=base.paymasterService?.supported===true;
+  $("wallet").textContent="Connected: "+address+" · Base Mainnet";
+  if(!atomic||!sponsored){
+   $("quote").disabled=true;
+   const missing=!atomic?"atomic wallet_sendCalls support":"EIP-7677 paymasterService support";
+   show({state:"METAMASK CONNECTED — BASE EXECUTION NOT READY",wallet:address,chain:"Base Mainnet",chain_id:8453,missing,instruction:"Wallet connection is verified, but the current sponsored execution route requires both wallet capabilities. No unsponsored fallback will be used. No transaction has been sent."});
+   return;
+  }
+  $("quote").disabled=false;startMarketTape();
+  show({state:"METAMASK CONNECTED — BASE SMART WALLET READY",wallet:address,chain:"Base Mainnet",chain_id:8453,atomic:true,paymasterService:true,note:"No transaction has been sent."});
+ }catch(error){
   $("quote").disabled=true;
-  const reason=!atomic?"atomic wallet_sendCalls support":"ERC-7677 paymasterService support";
-  show({state:"WALLET NOT SPONSORING — NO TRADE ENABLED",wallet:address,chain:"Base",missing:reason,
-   instruction:"Connect a smart-wallet provider that reports both atomic support and paymasterService.supported=true on Base. This wallet provider does not expose both required Base capabilities. No unsponsored fallback will be used; no transaction has been sent."});
-  return;
+  $("wallet").textContent="Wallet connection not verified";
+  show({state:"METAMASK CONNECTION FAILED",error:error?.message||String(error),note:"No transaction was sent."});
  }
- $("quote").disabled=false;startMarketTape();
- show({state:"SPONSORED WALLET READY",wallet:address,chain:"Base",atomic:true,paymasterService:true,note:"No transaction has been sent."});
-}catch(e){$("quote").disabled=true;show(e.message)}};
+};
 $("quote").onclick=async()=>{try{
  window.__ailenePreparedCalls=null;window.__ailenePreparedRoute=null;paymasterUrl=null;quoteData=null;approvalData=null;swapData=null;
  $("quote").disabled=true;$("submit").disabled=true;broadcastRequested=false;callBatchId=null;
