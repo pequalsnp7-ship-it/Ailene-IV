@@ -1,0 +1,45 @@
+name: Live Pimlico sponsorship check
+
+on:
+  push:
+    branches:
+      - feature/receipt-cost-measurement
+    paths:
+      - ".github/workflows/pimlico-sponsorship-live-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  sponsorship-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Request live non-broadcast sponsorship probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 120 \
+            "https://ailene-iv-live-console.onrender.com/api/live/status?chain_id=8453" \
+            -o /tmp/ailene-status.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path("/tmp/ailene-status.json").read_text())
+          p = d.get("sponsorship_probe") or {}
+          signer = d.get("server_signer") or {}
+          print("chain_id:", d.get("chain_id"))
+          print("configuration_state:", d.get("state"))
+          print("missing_configuration:", d.get("missing_configuration") or [])
+          print("signer_matches_authorized_wallet:", signer.get("matches_authorized_wallet"))
+          print("sponsorship_state:", p.get("state"))
+          print("sponsorship_accepted:", p.get("accepted"))
+          print("broadcast:", p.get("broadcast"))
+          print("paymaster:", p.get("paymaster"))
+          print("paymaster_data_bytes:", p.get("paymasterDataBytes"))
+          print("reason:", p.get("reason"))
+          if p.get("broadcast") is not False:
+              raise SystemExit("Safety assertion failed: probe must not broadcast.")
+          if p.get("accepted") is not True:
+              raise SystemExit("Pimlico did not accept sponsorship; see reason above.")
+          PY
