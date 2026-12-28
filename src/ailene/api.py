@@ -35,6 +35,7 @@ from .live import (
     pimlico_proxy,
     UNISWAP_URL,
     chain_config,
+    config_value,
     validate_address,
     validate_amount_usdc,
     verify_paymaster_proxy_token,
@@ -200,10 +201,10 @@ def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if os.getenv("LIVE_TRADING_ENABLED", "").lower() != "true":
         missing.append("LIVE_TRADING_ENABLED=true")
-    token = os.getenv("LIVE_OPERATOR_TOKEN", "")
+    token = config_value("LIVE_OPERATOR_TOKEN")
     if len(token) < 32 or token == "replace-with-a-long-random-secret":
         missing.append("LIVE_OPERATOR_TOKEN (32+ characters)")
-    if not os.getenv("UNISWAP_API_KEY"):
+    if not config_value("UNISWAP_API_KEY"):
         missing.append("UNISWAP_API_KEY (Uniswap Developer Platform)")
     from .live import pimlico_rpc_url, pimlico_policy_id
     try:
