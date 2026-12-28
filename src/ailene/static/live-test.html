@@ -129,7 +129,7 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
   <button id="engineStart" type="button" style="background:linear-gradient(135deg,#8ff0b4,#39b978);border-color:#65e6a0">2 · START ENGINE</button>
   <button id="engineStop" type="button" disabled style="background:linear-gradient(135deg,#ffb0b7,#e95d6d);border-color:#ff8490">STOP ENGINE</button>
  </div>
- <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Server execution mode. Enter the existing operator token below, then START; no browser wallet connection is required.</p>
+ <p class="mono" id="engineDetail" role="status" aria-live="polite" style="margin:12px 0 0">Server execution mode. Sign in once; the server uses its protected owner key and operator authorization.</p>
  <p class="small">If this version label does not appear after refresh, the browser is showing a cached page. Use Ctrl+Shift+R (Windows) or open the page in a private window.</p>
 </section>
 
@@ -217,7 +217,6 @@ input,select{background:#06111d!important;border:1px solid #28506d!important;col
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
 <p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes, simulates the Sushi return leg, estimates network gas and Pimlico sponsorship cost, and requires strictly positive net profit after live gas, sponsorship, fees, and slippage; there is no fixed dollar floor. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and the connected smart wallet's authorization. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
-<label for="operator">Operator token (must match Render LIVE_OPERATOR_TOKEN)</label><input id="operator" type="password" autocomplete="off" placeholder="Paste the exact LIVE_OPERATOR_TOKEN value">
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
 <label for="tokenOut">Output token address (Base)</label><input id="tokenOut" value="0x4200000000000000000000000000000000000006">
 <label for="walletChain">MetaMask network</label><select id="walletChain" style="width:100%;padding:12px;border:1px solid #34465b;background:#080e16;color:#fff"><option value="1">Ethereum Mainnet · Chain ID 1</option><option value="8453" selected>Base Mainnet · Chain ID 8453</option></select><button id="connect" type="button">Connect wallet</button><button id="quote" type="button" disabled>Prepare atomic arbitrage</button><p class="small">Wallet connection supports Ethereum and Base. The current automated arbitrage execution route remains Base-only; Ethereum connection does not enable trading.</p><button id="submit" type="button" disabled>Review and broadcast</button><p class="warning" role="note">Cross-DEX arbitrage scanning is now connected to the atomic two-leg route. Only a fresh Uniswap→Sushi USDC/WETH round trip only when conservative estimated net profit is positive after actual costs is eligible. Both swaps and approvals are sent in one atomic wallet batch; no split-transaction fallback.</p>
@@ -420,7 +419,7 @@ $("pairWethOvpp").addEventListener("click",()=>setPriorityPair("OVPP"));
 
 let provider, wallet, address, quoteData, approvalData, swapData, paymasterUrl, callBatchId;
 let broadcastRequested=false;
-const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
+const api=async(path,body)=>{const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||JSON.stringify(j));return j};
 const show=x=>{window.__aileneExecutionState=(x&&typeof x==="object"&&x.state)?x.state:(typeof x==="string"?x:"");$("result").textContent=typeof x==="string"?x:JSON.stringify(x,null,2);};
 const money=(v)=>v==null?"—":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits: v<1?5:2}).format(Number(v));
 const ageLabel=(m)=>m<1?"just now":Math.floor(m)+"m ago";
@@ -492,12 +491,12 @@ function startNewsWire(){
 }
 let marketAbort=null;
 async function startMarketTape(){
- if(!address||!$("operator").value.trim()){$("marketStatus").textContent="AUTH REQUIRED";return;}
+ if(!address){$("marketStatus").textContent="CONNECT WALLET TO VIEW PERSONALIZED TAPE";return;}
  if(marketAbort)marketAbort.abort();
  marketAbort=new AbortController();
  $("marketStatus").textContent="CONNECTING";
  try{
-  const response=await fetch("/api/market/stream",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value},body:JSON.stringify({wallet_address:address,chain_id:8453,amount_usdc:$("amount").value.trim(),token_out:$("tokenOut").value.trim()}),signal:marketAbort.signal});
+  const response=await fetch("/api/market/stream",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({wallet_address:address,chain_id:8453,amount_usdc:$("amount").value.trim(),token_out:$("tokenOut").value.trim()}),signal:marketAbort.signal});
   if(!response.ok)throw new Error((await response.text()).slice(0,220));
   $("marketStatus").textContent="LIVE";
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
@@ -833,7 +832,7 @@ async function employeeEngineLoop(){
   try{
    const response=await fetch("/api/live/execute",{
     method:"POST",
-    headers:{"content-type":"application/json","authorization":"Bearer "+$("operator").value.trim()},
+    headers:{"content-type":"application/json"},
     body:JSON.stringify({wallet_address:AUTHORIZED_WALLET,chain_id:8453,amount_usdc:$("amount").value.trim(),token_out:"0x4200000000000000000000000000000000000006"})
    });
    const result=await response.json();
@@ -876,7 +875,6 @@ async function employeeEngineLoop(){
 }
 async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
- if(!$("operator").value.trim()){employeeEngineUi("OPERATOR TOKEN REQUIRED","Enter the existing Render LIVE_OPERATOR_TOKEN; the server signs and submits from the configured owner key.");return;}
  try{
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
