@@ -292,7 +292,10 @@ async def live_status(chain_id: int = Query(default=8453)) -> dict[str, Any]:
         missing.append(config["rpc_env"] + " or PIMLICO_API_KEY")
     if not pimlico_policy_id(chain_id):
         missing.append(config["policy_env"])
-    sponsorship_probe = await _probe_pimlico_sponsorship(chain_id) if not missing else {"state": "not_configured", "accepted": False, "broadcast": False}
+    try:
+        sponsorship_probe = await _probe_pimlico_sponsorship(chain_id) if not missing else {"state": "not_configured", "accepted": False, "broadcast": False}
+    except Exception:
+        sponsorship_probe = {"state": "probe_error", "accepted": False, "broadcast": False, "reason": "Non-broadcast sponsorship check failed; no transaction was sent."}
     return {
         "configured": not missing,
         "missing_configuration": missing,
