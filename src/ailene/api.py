@@ -25,6 +25,7 @@ from .live import (
     WETH_MAINNET,
     USDC_BASE,
     WETH_BASE,
+    AUTHORIZED_WALLET,
     LiveExecutionUnavailable,
     authorize_operator,
     live_is_configured,
@@ -153,6 +154,8 @@ def _operator(authorization: str | None, chain_id: int = 1) -> None:
 def _validate_live_request(request: LiveSwapRequest) -> tuple[str, str, str, int, str]:
     try:
         wallet = validate_address(request.wallet_address, "wallet_address")
+        if wallet.lower() != AUTHORIZED_WALLET.lower():
+            raise ValueError("This AILENE deployment is locked to its designated MetaMask owner account.")
         token_out = validate_address(request.token_out, "token_out")
         amount = validate_amount_usdc(request.amount_usdc)
         chain = chain_config(request.chain_id)
@@ -840,6 +843,8 @@ async def live_arbitrage_second_leg(
         raise HTTPException(status_code=422, detail="Atomic cross-DEX execution is Base-only.")
     try:
         wallet = validate_address(request.wallet_address, "wallet_address")
+        if wallet.lower() != AUTHORIZED_WALLET.lower():
+            raise ValueError("This AILENE deployment is locked to its designated MetaMask owner account.")
         token_in = validate_address(request.token_in, "token_in")
         if token_in.lower() != WETH_BASE.lower():
             raise ValueError("The first production route is restricted to canonical Base WETH.")
