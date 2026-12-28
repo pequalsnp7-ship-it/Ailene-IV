@@ -65,7 +65,7 @@ def _route_selector_cnf(eligible: Sequence[bool]) -> tuple[tuple[int, ...], ...]
 
     # At-least-one chain, using a disjoint auxiliary-variable range.
     if n >= 4:
-        y = list(range(2 * n, 3 * n - 2))
+        y = list(range(2 * n, 3 * n - 3))
         for i in range(1, len(y)):
             clauses.append((-y[i - 1], x[i + 1], y[i]))
         clauses.append((-y[-1], x[-2], x[-1]))
@@ -153,6 +153,8 @@ def scan_profitable_routes(
     # The forced top candidate is still checked against the complete selector CNF.
     clauses = list(_route_selector_cnf([item.eligible for item in ranked]))
     clauses.append((1,))
+    if len(ranked) >= 4:
+        clauses.extend((-(variable),) for variable in range(2 * len(ranked), 3 * len(ranked) - 3))
     witness = solve_3cnf(clauses)
     if witness is None or not verify_assignment(clauses, witness) or witness.get(1) is not True:
         raise RuntimeError("M-311 route selector failed to certify the top-ranked eligible route")
