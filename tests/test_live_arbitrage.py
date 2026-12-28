@@ -102,7 +102,7 @@ def test_second_leg_prunes_negative_net_profit_without_calldata(monkeypatch):
     configure(monkeypatch)
     body = payload()
     body["initial_amount_usdc"] = "127000000"
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=body,
@@ -118,7 +118,7 @@ def test_second_leg_rejects_noncanonical_intermediate_token(monkeypatch):
     configure(monkeypatch)
     body = payload()
     body["token_in"] = "0x3333333333333333333333333333333333333333"
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=body,
@@ -192,7 +192,7 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
     monkeypatch.setattr(api, "_probe_pimlico_sponsorship", sponsorship_probe)
     monkeypatch.setattr(api, "_submit_pimlico_batch", submit)
 
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/execute",
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
@@ -236,7 +236,7 @@ def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
     monkeypatch.setattr(api, "live_arbitrage_second_leg", second_leg)
     monkeypatch.setattr(api, "_submit_pimlico_batch", forbidden_submit)
 
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/execute",
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
