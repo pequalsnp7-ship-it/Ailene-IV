@@ -24,7 +24,7 @@ class FakeClient:
             "status": "Success",
             "assumedAmountOut": "126000000",
             "tx": {
-                "from": "0x1111111111111111111111111111111111111111",
+                "from": api.AUTHORIZED_WALLET,
                 "to": "0x2222222222222222222222222222222222222222",
                 "data": "0x12345678",
                 "value": "0",
@@ -62,7 +62,7 @@ def configure(monkeypatch):
 
 def payload():
     return {
-        "wallet_address": "0x1111111111111111111111111111111111111111",
+        "wallet_address": api.AUTHORIZED_WALLET,
         "chain_id": 8453,
         "token_in": api.WETH_BASE,
         "amount_in": "50000000000000000",
