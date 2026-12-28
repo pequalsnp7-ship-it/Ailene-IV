@@ -6,6 +6,8 @@ on:
       - feature/receipt-cost-measurement
     paths:
       - ".github/workflows/pimlico-sponsorship-live-check.yml"
+      - "src/ailene/api.py"
+      - "src/ailene/live.py"
 
 permissions:
   contents: read
@@ -38,6 +40,7 @@ jobs:
           print("paymaster:", p.get("paymaster"))
           print("paymaster_data_bytes:", p.get("paymasterDataBytes"))
           print("reason:", p.get("reason"))
+          print("secret_source_diagnostics:", json.dumps(d.get("config_source_diagnostics") or {}, sort_keys=True))
           if p.get("broadcast") is not False:
               raise SystemExit("Safety assertion failed: probe must not broadcast.")
           if p.get("accepted") is not True:
