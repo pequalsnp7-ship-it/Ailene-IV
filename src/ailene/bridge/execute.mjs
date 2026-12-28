@@ -93,10 +93,25 @@ async function main() {
     nonce: await publicClient.getTransactionCount({ address: owner.address })
   });
 
-  const userOpHash = await smartAccountClient.sendUserOperation({
-    calls,
-    ...(authorization ? { authorization } : {})
-  });
+  let userOpHash;
+  try {
+    userOpHash = await smartAccountClient.sendUserOperation({
+      calls,
+      ...(authorization ? { authorization } : {})
+    });
+  } catch (error) {
+    process.stdout.write(JSON.stringify({
+      state: "pending",
+      sender: owner.address,
+      implementation: IMPLEMENTATION,
+      entryPoint: entryPoint08Address,
+      userOpHash: null,
+      transactionHash: null,
+      success: null,
+      reason: "Pimlico submission response was uncertain; do not resubmit automatically. " + (error?.message || String(error))
+    }));
+    return;
+  }
 
   try {
     const result = await smartAccountClient.waitForUserOperationReceipt({ hash: userOpHash, timeout: 180000 });
