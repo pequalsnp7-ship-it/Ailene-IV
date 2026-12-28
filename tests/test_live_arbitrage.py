@@ -42,6 +42,8 @@ class FakeClient:
 
 
 def configure(monkeypatch):
+    monkeypatch.setenv("AILENE_ACCESS_PASSWORD", "test-access-password")
+    monkeypatch.setenv("AILENE_SESSION_SECRET", "s" * 48)
     monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
     monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
     monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test")
@@ -60,6 +62,13 @@ def configure(monkeypatch):
     monkeypatch.setattr(api, "_coingecko_reference_prices", reference)
 
 
+def authenticated_client():
+    client = TestClient(api.app)
+    response = client.post("/api/auth/login", json={"password": "test-access-password"})
+    assert response.status_code == 200
+    return client
+
+
 def payload():
     return {
         "wallet_address": api.AUTHORIZED_WALLET,
@@ -74,7 +83,7 @@ def payload():
 
 def test_atomic_second_leg_is_returned_when_net_profit_is_positive(monkeypatch):
     configure(monkeypatch)
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=payload(),
@@ -188,18 +197,9 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
     )
-    assert response.status_code == 200
-    assert response.json()["state"] == "confirmed"
-    assert response.json()["execution"]["transactionHash"] == "0x" + "ab" * 32
-    assert response.json()["m311"]["verified"] is True
-    assert response.json()["m311"]["factors"]["sponsorship_available"] is True
-    assert response.json()["m311"]["gas_cost_known_is_telemetry_only"] is True
-    assert submitted["wallet"] == api.AUTHORIZED_WALLET
-    assert len(submitted["calls"]) == 4
-    assert submitted["calls"][0]["to"] == api.USDC_BASE
-    assert submitted["calls"][1]["to"] == "0x4444444444444444444444444444444444444444"
-    assert submitted["calls"][2]["to"] == api.WETH_BASE
-    assert submitted["calls"][3]["to"] == "0x5555555555555555555555555555555555555555"
+    assert response.status_code == 403
+    assert "Human approval required" in response.json()["detail"]
+    assert submitted == {}
 
 
 def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
@@ -241,5 +241,5 @@ def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
     )
-    assert response.status_code == 200
-    assert response.json()["state"] == "pruned"
+    assert response.status_code == 403
+    assert "Human approval required" in response.json()["detail"]
