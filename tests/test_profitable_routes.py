@@ -10,15 +10,15 @@ from ailene.profitable_routes import (
 )
 
 
-def route_request(sell_price: str) -> OpportunityRequest:
+def route_request(sell_price: str, lane_id: int = 0) -> OpportunityRequest:
     now = datetime.now(timezone.utc)
     buy = MarketQuote(
-        venue="venue-a", chain="ethereum", token_in="USDC", token_out="WETH",
+        venue=f"venue-a-{lane_id}", chain="ethereum", token_in="USDC", token_out="WETH",
         buy_price=Decimal("100"), sell_price=Decimal("100"),
         fee_bps=Decimal("10"), observed_at=now,
     )
     sell = MarketQuote(
-        venue="venue-b", chain="ethereum", token_in="USDC", token_out="WETH",
+        venue=f"venue-b-{lane_id}", chain="ethereum", token_in="USDC", token_out="WETH",
         buy_price=Decimal(sell_price), sell_price=Decimal(sell_price),
         fee_bps=Decimal("10"), observed_at=now,
     )
@@ -32,7 +32,7 @@ def make_lanes():
     return [
         RouteLane(
             lane_id=i,
-            request=route_request("103" if i == 0 else "100.5"),
+            request=route_request("103" if i == 0 else "100.5", lane_id=i),
             eigenvector=(1.0, 0.0) if i == 0 else (0.0, 1.0),
         )
         for i in range(ROUTE_LANE_COUNT)
@@ -91,3 +91,10 @@ def test_route_selector_is_three_cnf_and_disables_ineligible_candidates():
     assert all(1 <= len(clause) <= 3 for clause in clauses)
     assert (-2,) in clauses
     assert (-4,) in clauses
+
+
+def test_duplicate_quote_evidence_cannot_masquerade_as_independent_lanes():
+    lanes = make_lanes()
+    lanes[1] = RouteLane(1, lanes[0].request, lanes[1].eigenvector)
+    with pytest.raises(ValueError, match="distinct quote-pair evidence"):
+        scan_profitable_routes(lanes, ((1.0, 0.0),))
