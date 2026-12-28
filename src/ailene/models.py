@@ -28,19 +28,18 @@ class OpportunityRequest(BaseModel):
     buy: MarketQuote
     sell: MarketQuote
     notional_usd: Decimal = Field(gt=0)
-    # No default and no zero-cost assumption: the route producer must supply
-    # a fresh, positive live gas + sponsorship cost estimate for the chain.
-    estimated_gas_usd: Decimal = Field(
-        gt=0, description="Fresh live network gas plus applicable sponsorship cost in USD"
+    # Gas is telemetry only; missing estimates never make a route ineligible.
+    estimated_gas_usd: Decimal | None = Field(
+        default=None, ge=0, description="Optional diagnostic gas/sponsorship estimate in USD"
     )
-    gas_estimate_source: str = Field(min_length=1, max_length=80)
-    gas_estimate_observed_at: datetime
+    gas_estimate_source: str | None = Field(default=None, max_length=80)
+    gas_estimate_observed_at: datetime | None = None
     estimated_slippage_bps: Decimal = Field(ge=0, lt=10_000, default=Decimal("0"))
 
     @field_validator("gas_estimate_observed_at")
     @classmethod
-    def require_gas_timestamp_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
+    def require_gas_timestamp_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
             raise ValueError("gas_estimate_observed_at must include a timezone")
         return value
 
@@ -56,9 +55,9 @@ class Opportunity(BaseModel):
     total_cost_bps: Decimal
     net_edge_bps: Decimal
     estimated_net_profit_usd: Decimal
-    gas_diagnostic_usd: Decimal
-    gas_estimate_source: str
-    gas_estimate_observed_at: datetime
+    gas_diagnostic_usd: Decimal | None = None
+    gas_estimate_source: str | None = None
+    gas_estimate_observed_at: datetime | None = None
     observed_at: datetime
     is_stale: bool = False
 

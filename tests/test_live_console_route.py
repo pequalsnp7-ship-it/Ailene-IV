@@ -3,8 +3,17 @@ from fastapi.testclient import TestClient
 from ailene.api import app
 
 
-def test_root_and_dashboard_redirect_to_live_console():
-    client = TestClient(app)
+def authenticated_client(monkeypatch):
+    monkeypatch.setenv("AILENE_ACCESS_PASSWORD", "test-access-password")
+    monkeypatch.setenv("AILENE_SESSION_SECRET", "s" * 48)
+    client = TestClient(app, base_url="https://testserver")
+    response = client.post("/api/auth/login", json={"password": "test-access-password"})
+    assert response.status_code == 200
+    return client
+
+
+def test_root_and_dashboard_redirect_to_live_console(monkeypatch):
+    client = authenticated_client(monkeypatch)
     for path in ("/", "/dashboard"):
         response = client.get(path, follow_redirects=False)
         assert response.status_code == 307
@@ -14,8 +23,8 @@ def test_root_and_dashboard_redirect_to_live_console():
         assert "Mission control" in page.text
 
 
-def test_live_console_is_served_from_installed_package():
-    response = TestClient(app).get("/live")
+def test_live_console_is_served_from_installed_package(monkeypatch):
+    response = authenticated_client(monkeypatch).get("/live")
     assert response.status_code == 200
     assert "Mission control" in response.text
     assert "Base smart wallet" in response.text
@@ -37,7 +46,9 @@ def test_live_status_reports_missing_configuration_without_exposing_values(monke
     assert any(item.startswith("UNISWAP_API_KEY") for item in payload["missing_configuration"])
     assert "PIMLICO_BASE_RPC_URL or PIMLICO_API_KEY" in payload["missing_configuration"]
     assert "PIMLICO_BASE_SPONSORSHIP_POLICY_ID" in payload["missing_configuration"]
-    assert "secret" not in str(payload).lower()
+    rendered = str(payload)
+    for secret_value in ("uniswap-test-secret", "pimlico-test-secret", "replace-with-a-long-random-secret"):
+        assert secret_value not in rendered
 
 
 def test_live_status_reports_ready_when_all_required_settings_exist(monkeypatch):
@@ -55,16 +66,20 @@ def test_live_status_reports_ready_when_all_required_settings_exist(monkeypatch)
     assert response.json()["execution_bridge"]["executor_script_packaged"] is True
 
 
-def test_removed_paper_and_agent_endpoints_stay_absent():
-    client = TestClient(app)
+def test_removed_paper_endpoints_and_human_approval_agent_contract(monkeypatch):
+    client = authenticated_client(monkeypatch)
     for path in ("/api/agents/status", "/api/agents/count", "/api/agents/start",
                  "/api/agents/stop", "/api/paper/status"):
         assert client.get(path).status_code == 404 or client.post(path).status_code == 404
     page = client.get("/live").text.lower()
-    assert "agent" not in page
-    assert "standby" not in page
+    assert "voice operators" in page
+    assert "human approval" in page
     assert "paperbroker" not in page
     assert "cross-dex arbitrage scanning" in page
+    contract = client.get("/api/agent/openapi.json").json()
+    assert "/api/agent/v1/status" in contract["paths"]
+    assert "/api/agent/v1/quote" in contract["paths"]
+    assert "human approval" in contract["paths"]["/api/agent/v1/execute"]["post"]["description"].lower()
 
 
 def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(monkeypatch):
@@ -94,9 +109,9 @@ def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(mon
     monkeypatch.setattr(api, "_coingecko_reference_prices", fake_coingecko)
     monkeypatch.setattr(api, "make_paymaster_proxy_token", lambda chain_id: (1234567890, "signed"))
 
-    response = TestClient(api.app).post(
+    client = authenticated_client(monkeypatch)
+    response = client.post(
         "/api/live/quote",
-        headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "amount_usdc": "10"},
     )
     assert response.status_code == 200
@@ -108,7 +123,7 @@ def test_live_quote_combines_uniswap_execution_quote_and_coingecko_reference(mon
 
 
 
-def test_live_console_module_script_has_valid_javascript():
+def test_live_console_module_script_has_valid_javascript(monkeypatch):
     import re
     import shutil
     import subprocess
@@ -116,7 +131,7 @@ def test_live_console_module_script_has_valid_javascript():
     node = shutil.which("node")
     if not node:
         return
-    page = TestClient(app).get("/live").text
+    page = authenticated_client(monkeypatch).get("/live").text
     match = re.search(r'<script type="module">(.*?)</script>', page, re.DOTALL)
     assert match, "live console module script is missing"
     checked = subprocess.run(
@@ -130,8 +145,8 @@ def test_live_console_module_script_has_valid_javascript():
 
 
 
-def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison():
-    page = TestClient(app).get("/live").text
+def test_quote_coverage_ui_exposes_base_assets_and_read_only_comparison(monkeypatch):
+    page = authenticated_client(monkeypatch).get("/live").text
     assert 'id="quoteCoverageDesk"' in page
     assert 'id="quoteTokenIn"' in page
     assert 'id="quoteTokenOut"' in page

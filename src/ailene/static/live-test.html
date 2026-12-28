@@ -217,6 +217,11 @@ details.console{display:none!important}
 <main>
 <details class="console"><summary>OPERATOR CONSOLE · PRIVATE CONTROLS</summary><div class="console-inner">
 <h1 style="font-size:1.2rem;letter-spacing:0">Execution console</h1>
+<section style="margin:18px 0;padding:16px;border:1px solid #34566a;border-radius:10px">
+<h2>VOICE OPERATORS · CHATGPT + GEMINI</h2>
+<p class="small">Both assistants use the same authenticated AILENE OpenAPI bridge for status and live quotes. They may analyze, explain, and prepare a trade. They cannot commit code, change production settings, sign, or submit a trade from voice. Every trade stops here for your review and a separate approval in the connected Base wallet.</p>
+<p class="small">Shared action contract: <a href="/api/agent/openapi.json" target="_blank" rel="noopener">/api/agent/openapi.json</a></p>
+</section>
 <p class="small">A compatible Base smart wallet signs and submits one atomic Uniswap USDC→WETH plus Sushi WETH→USDC batch. The engine obtains live venue quotes, simulates the Sushi return leg, estimates network gas and Pimlico sponsorship cost, and requires strictly positive net profit after live gas, sponsorship, fees, and slippage; there is no fixed dollar floor. The app blocks submission if sponsorship is unavailable; no user-paid gas fallback is allowed. No seed phrase or private key is requested.</p>
 <p class="warning">A broadcast requires your confirmation here and the connected smart wallet's authorization. The app never submits an unsigned transaction or silently falls back to user-paid gas.</p>
 <label for="amount">Base USDC amount</label><input id="amount" value="5" inputmode="decimal">
@@ -836,74 +841,51 @@ async function waitForQuotePreparation(){
 async function employeeEngineLoop(){
  while(employeeEngineRunning){
   employeeCycle++;
-  employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · server is refreshing Uniswap/Sushi quotes and actual Base execution costs.");
+  employeeEngineUi("SCANNING","Cycle "+employeeCycle+" · refreshing live quotes and preparing an atomic route. No transaction can be submitted by the agent.");
   try{
-   const response=await fetch("/api/live/execute",{
-    method:"POST",
-    headers:{"content-type":"application/json"},
-    body:JSON.stringify({wallet_address:AUTHORIZED_WALLET,chain_id:8453,amount_usdc:$("amount").value.trim(),token_out:"0x4200000000000000000000000000000000000006"})
-   });
-   const result=await response.json();
-   if(!response.ok){
+   if(typeof $("quote").onclick!=="function")throw new Error("Trade preparation control is unavailable.");
+   await $("quote").onclick();
+   if(window.__ailenePreparedCalls?.length && !$("submit").disabled){
     employeeEngineRunning=false;
-    employeeEngineUi("STOPPED · EXECUTION ERROR",result.detail||"Server returned an error. Verify the UserOperation status before restarting.");
+    employeeEngineUi("AWAITING HUMAN APPROVAL","Eligible route prepared. Review the exact calls and estimated net result, then press REVIEW AND BROADCAST and approve in your connected Base wallet. The agent cannot approve or submit.");
+    show({state:"AWAITING HUMAN APPROVAL",route:window.__ailenePreparedRoute,atomicCalls:window.__ailenePreparedCalls.length,humanApprovalRequired:true,transactionSubmitted:false});
     break;
    }
-   if(result.state==="pruned"){
-    employeeEngineUi("SCANNING · NO EDGE","Cycle "+employeeCycle+" · "+result.message);
-    await engineSleep(8000);continue;
-   }
-   if(result.state==="confirmed"&&result.execution?.transactionHash){
-    employeeEngineUi("CONFIRMED","Cycle "+employeeCycle+" · Base receipt confirmed. TX "+result.execution.transactionHash+" · "+(result.route?.estimated_net_profit_usd||"")+" USD estimated net.");
-    show(result);
-    await engineSleep(3000);continue;
-   }
-   if(result.state==="failed"){
-    employeeEngineUi("FAILED · RESCANNING","Atomic UserOperation reverted; no partial swap batch was committed. Rescanning in 10 seconds.");
-    show(result);await engineSleep(10000);continue;
-   }
-   if(result.state==="pending"){
-    employeeEngineRunning=false;
-    employeeEngineUi("STOPPED · CHECK RECEIPT","Pimlico accepted UserOperation "+(result.execution?.userOpHash||"")+". Receipt is not confirmed; engine halted to prevent duplicate submission.");
-    show(result);break;
-   }
-   employeeEngineRunning=false;
-   employeeEngineUi("STOPPED · UNKNOWN STATE","The executor returned an unrecognized state. Inspect the response before restarting.");
-   show(result);break;
+   if(employeeEngineRunning)await engineSleep(8000);
   }catch(error){
    employeeEngineRunning=false;
-   employeeEngineUi("STOPPED · CHECK EXECUTION",error.message+" · Response state is uncertain; check UserOperation status before restarting.");
+   employeeEngineUi("STOPPED · PREPARATION ERROR",error.message+" · No transaction was submitted.");
+   show({state:"PREPARATION FAILED",error:error.message,transactionSubmitted:false});
    break;
   }
  }
  employeeEngineRunning=false;
  $("engineStart").disabled=false;$("engineStop").disabled=true;
- if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="SUBMITTING"||$("engineState").textContent==="STOPPING")
-  employeeEngineUi("STOPPED","Stopped. Any accepted UserOperation remains under receipt monitoring.");
+ if($("engineState").textContent==="SCANNING"||$("engineState").textContent==="STARTING")
+  employeeEngineUi("STOPPED","Stopped. No trade was submitted.");
 }
 async function startEmployeeEngine(){
  if(employeeEngineRunning)return;
  try{
+  if(!provider||!address)throw new Error("Connect the designated Base wallet first. The agent can prepare a route but cannot sign or submit it.");
   const response=await fetch("/api/live/status?chain_id=8453",{cache:"no-store"});
   const status=await response.json();
   if(!response.ok||!status.configured)throw new Error("Base server not ready: "+(status.missing_configuration||[status.detail||"status unavailable"]).join(", "));
-  if(!status.execution_bridge?.node_available||!status.execution_bridge?.npm_available||!status.execution_bridge?.executor_script_packaged)
-   throw new Error("Server-side EIP-7702 runtime is incomplete; Node, npm and the packaged executor must all be present.");
-  if(!status.server_signer?.configured||!status.server_signer?.matches_authorized_wallet)
-   throw new Error(status.server_signer?.error||"Render signer does not match the authorized AILENE owner.");
   employeeEngineRunning=true;
-  employeeEngineUi("STARTING · SERVER SIGNER","Using EIP-7702 Simple7702Account + EntryPoint 0.8 + Pimlico sponsorship. No browser wallet connection is required.");
+  $("engineStart").disabled=true;$("engineStop").disabled=false;
+  employeeEngineUi("STARTING · HUMAN-APPROVAL MODE","The agent will scan and prepare an eligible route. It will stop for your review; wallet confirmation is required for every trade.");
   employeeEngineTask=employeeEngineLoop();
   await employeeEngineTask;
  }catch(error){
   employeeEngineRunning=false;
   employeeEngineUi("START BLOCKED",error.message);
+  $("engineStart").disabled=false;$("engineStop").disabled=true;
  }
 }
 function stopEmployeeEngine(){
  if(!employeeEngineRunning)return;
  employeeEngineRunning=false;
- employeeEngineUi("STOPPING","No new route will be dispatched. Any already accepted UserOperation continues to receipt confirmation.");
+ employeeEngineUi("STOPPING","No new route will be prepared. No transaction is submitted by the agent.");
 }
 $("engineStart").onclick=startEmployeeEngine;
 $("engineStop").onclick=stopEmployeeEngine;

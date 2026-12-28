@@ -26,17 +26,14 @@ def analyze_opportunity(request: OpportunityRequest, *, max_quote_age_seconds: i
 
     gross_bps = ((sell.sell_price - buy.buy_price) / buy.buy_price) * BPS
     venue_fees_bps = buy.fee_bps + sell.fee_bps
-    # Use the supplied live gas + sponsorship estimate on every chain.
-    # There is deliberately no fixed Base allowance and no zero-cost default.
+    # Network gas is reported as telemetry only. Route eligibility is based on
+    # executable spread after venue fees and slippage, never a gas estimate.
     gas_usd = request.estimated_gas_usd
-    gas_bps = gas_usd / request.notional_usd * BPS
-    total_cost_bps = venue_fees_bps + request.estimated_slippage_bps + gas_bps
+    total_cost_bps = venue_fees_bps + request.estimated_slippage_bps
     net_bps = gross_bps - total_cost_bps
 
     now = datetime.now(timezone.utc)
-    oldest_observation = min(
-        buy.observed_at, sell.observed_at, request.gas_estimate_observed_at
-    )
+    oldest_observation = min(buy.observed_at, sell.observed_at)
     age = max((now - oldest_observation).total_seconds(), 0)
     return Opportunity(
         buy_venue=buy.venue,

@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from decimal import Decimal
 
 import ailene.api as api
 
@@ -42,6 +43,8 @@ class FakeClient:
 
 
 def configure(monkeypatch):
+    monkeypatch.setenv("AILENE_ACCESS_PASSWORD", "test-access-password")
+    monkeypatch.setenv("AILENE_SESSION_SECRET", "s" * 48)
     monkeypatch.setenv("LIVE_TRADING_ENABLED", "true")
     monkeypatch.setenv("LIVE_OPERATOR_TOKEN", "x" * 40)
     monkeypatch.setenv("UNISWAP_API_KEY", "uniswap-test")
@@ -60,6 +63,13 @@ def configure(monkeypatch):
     monkeypatch.setattr(api, "_coingecko_reference_prices", reference)
 
 
+def authenticated_client():
+    client = TestClient(api.app, base_url="https://testserver")
+    response = client.post("/api/auth/login", json={"password": "test-access-password"})
+    assert response.status_code == 200
+    return client
+
+
 def payload():
     return {
         "wallet_address": api.AUTHORIZED_WALLET,
@@ -74,7 +84,7 @@ def payload():
 
 def test_atomic_second_leg_is_returned_when_net_profit_is_positive(monkeypatch):
     configure(monkeypatch)
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=payload(),
@@ -93,7 +103,7 @@ def test_second_leg_prunes_negative_net_profit_without_calldata(monkeypatch):
     configure(monkeypatch)
     body = payload()
     body["initial_amount_usdc"] = "127000000"
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=body,
@@ -109,7 +119,7 @@ def test_second_leg_rejects_noncanonical_intermediate_token(monkeypatch):
     configure(monkeypatch)
     body = payload()
     body["token_in"] = "0x3333333333333333333333333333333333333333"
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/arbitrage/second-leg",
         headers={"Authorization": "Bearer " + "x" * 40},
         json=body,
@@ -183,23 +193,14 @@ def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
     monkeypatch.setattr(api, "_probe_pimlico_sponsorship", sponsorship_probe)
     monkeypatch.setattr(api, "_submit_pimlico_batch", submit)
 
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/execute",
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
     )
-    assert response.status_code == 200
-    assert response.json()["state"] == "confirmed"
-    assert response.json()["execution"]["transactionHash"] == "0x" + "ab" * 32
-    assert response.json()["m311"]["verified"] is True
-    assert response.json()["m311"]["factors"]["sponsorship_available"] is True
-    assert response.json()["m311"]["gas_cost_known_is_telemetry_only"] is True
-    assert submitted["wallet"] == api.AUTHORIZED_WALLET
-    assert len(submitted["calls"]) == 4
-    assert submitted["calls"][0]["to"] == api.USDC_BASE
-    assert submitted["calls"][1]["to"] == "0x4444444444444444444444444444444444444444"
-    assert submitted["calls"][2]["to"] == api.WETH_BASE
-    assert submitted["calls"][3]["to"] == "0x5555555555555555555555555555555555555555"
+    assert response.status_code == 403
+    assert "Human approval required" in response.json()["detail"]
+    assert submitted == {}
 
 
 def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
@@ -236,10 +237,50 @@ def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
     monkeypatch.setattr(api, "live_arbitrage_second_leg", second_leg)
     monkeypatch.setattr(api, "_submit_pimlico_batch", forbidden_submit)
 
-    response = TestClient(api.app).post(
+    response = authenticated_client().post(
         "/api/live/execute",
         headers={"Authorization": "Bearer " + "x" * 40},
         json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
     )
+    assert response.status_code == 403
+    assert "Human approval required" in response.json()["detail"]
+
+
+def test_high_gas_estimate_is_telemetry_and_does_not_prune_profitable_route(monkeypatch):
+    configure(monkeypatch)
+    body = payload()
+    body["first_leg_gas_fee_wei"] = "1000000000000000000"
+    response = authenticated_client().post(
+        "/api/live/arbitrage/second-leg",
+        json=body,
+    )
     assert response.status_code == 200
-    assert response.json()["state"] == "pruned"
+    result = response.json()
+    assert result["eligible"] is True
+    assert Decimal(result["estimated_net_profit_usd"]) > Decimal("0")
+    assert Decimal(result["estimated_net_profit_after_sponsored_cost_usd"]) < Decimal("0")
+    assert result["gas_estimate_complete"] is True
+
+
+def test_missing_gas_estimates_remain_diagnostic_only(monkeypatch):
+    import httpx
+
+    configure(monkeypatch)
+
+    class NoGasClient(FakeClient):
+        async def post(self, url, json=None, headers=None):
+            raise httpx.ConnectError("diagnostic RPC unavailable")
+
+    monkeypatch.setattr(api, "_provider_client", lambda: NoGasClient())
+    body = payload()
+    body["first_leg_gas_fee_wei"] = "0"
+    response = authenticated_client().post(
+        "/api/live/arbitrage/second-leg",
+        json=body,
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["eligible"] is True
+    assert result["estimated_net_profit_usd"] is not None
+    assert result["estimated_total_sponsored_cost_usd"] is None
+    assert result["gas_estimate_complete"] is False
