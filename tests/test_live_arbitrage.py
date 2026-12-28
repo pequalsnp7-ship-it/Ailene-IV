@@ -115,3 +115,118 @@ def test_second_leg_rejects_noncanonical_intermediate_token(monkeypatch):
         json=body,
     )
     assert response.status_code == 422
+
+
+def test_live_execute_submits_one_server_side_atomic_batch(monkeypatch):
+    configure(monkeypatch)
+    submitted = {}
+
+    async def approval(request, authorization):
+        return {
+            "approval": {"to": api.USDC_BASE, "data": "0x1111", "value": "0"},
+            "cancel": None,
+            "gasFee": "100",
+        }
+
+    async def quote(request, authorization):
+        return {
+            "routing": "CLASSIC",
+            "quote": {"output": {"minimumAmount": "5000000000000000"}},
+        }
+
+    async def swap(request, authorization):
+        return {
+            "swap": {
+                "to": "0x4444444444444444444444444444444444444444",
+                "data": "0x2222",
+                "value": "0",
+            },
+            "gasFee": "200",
+        }
+
+    async def second_leg(request, authorization):
+        assert request.amount_in == "5000000000000000"
+        return {
+            "eligible": True,
+            "estimated_net_profit_usd": "0.02",
+            "approval_call": {"to": api.WETH_BASE, "data": "0x3333", "value": "0"},
+            "swap_call": {
+                "to": "0x5555555555555555555555555555555555555555",
+                "data": "0x4444",
+                "value": "0",
+            },
+        }
+
+    async def submit(calls, wallet):
+        submitted["calls"] = calls
+        submitted["wallet"] = wallet
+        return {
+            "state": "confirmed",
+            "success": True,
+            "userOpHash": "0x" + "cd" * 32,
+            "transactionHash": "0x" + "ab" * 32,
+        }
+
+    monkeypatch.setattr(api, "live_check_approval", approval)
+    monkeypatch.setattr(api, "live_quote", quote)
+    monkeypatch.setattr(api, "live_swap_build", swap)
+    monkeypatch.setattr(api, "live_arbitrage_second_leg", second_leg)
+    monkeypatch.setattr(api, "_submit_pimlico_batch", submit)
+
+    response = TestClient(api.app).post(
+        "/api/live/execute",
+        headers={"Authorization": "Bearer " + "x" * 40},
+        json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
+    )
+    assert response.status_code == 200
+    assert response.json()["state"] == "confirmed"
+    assert response.json()["execution"]["transactionHash"] == "0x" + "ab" * 32
+    assert submitted["wallet"] == api.AUTHORIZED_WALLET
+    assert len(submitted["calls"]) == 4
+    assert submitted["calls"][0]["to"] == api.USDC_BASE
+    assert submitted["calls"][1]["to"] == "0x4444444444444444444444444444444444444444"
+    assert submitted["calls"][2]["to"] == api.WETH_BASE
+    assert submitted["calls"][3]["to"] == "0x5555555555555555555555555555555555555555"
+
+
+def test_live_execute_prunes_unprofitable_route_without_submission(monkeypatch):
+    configure(monkeypatch)
+
+    async def approval(request, authorization):
+        return {"approval": None, "cancel": None}
+
+    async def quote(request, authorization):
+        return {
+            "routing": "CLASSIC",
+            "quote": {"output": {"minimumAmount": "5000000000000000"}},
+        }
+
+    async def swap(request, authorization):
+        return {
+            "swap": {
+                "to": "0x4444444444444444444444444444444444444444",
+                "data": "0x2222",
+                "value": "0",
+            },
+            "gasFee": "200",
+        }
+
+    async def second_leg(request, authorization):
+        return {"eligible": False, "estimated_net_profit_usd": "-0.01"}
+
+    async def forbidden_submit(calls, wallet):
+        raise AssertionError("Unprofitable route must not reach the UserOperation bridge.")
+
+    monkeypatch.setattr(api, "live_check_approval", approval)
+    monkeypatch.setattr(api, "live_quote", quote)
+    monkeypatch.setattr(api, "live_swap_build", swap)
+    monkeypatch.setattr(api, "live_arbitrage_second_leg", second_leg)
+    monkeypatch.setattr(api, "_submit_pimlico_batch", forbidden_submit)
+
+    response = TestClient(api.app).post(
+        "/api/live/execute",
+        headers={"Authorization": "Bearer " + "x" * 40},
+        json={"wallet_address": api.AUTHORIZED_WALLET, "chain_id": 8453, "amount_usdc": "5"},
+    )
+    assert response.status_code == 200
+    assert response.json()["state"] == "pruned"
