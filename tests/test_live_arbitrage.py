@@ -92,6 +92,10 @@ def test_atomic_second_leg_is_returned_when_net_profit_is_positive(monkeypatch):
     assert response.status_code == 200
     result = response.json()
     assert result["eligible"] is True
+    assert result["m311_decision"]["eligible"] is True
+    assert result["m311_decision"]["verifier_passed"] is True
+    assert result["m311_decision"]["receipt_sha256"]
+    assert result["decision_authority"].startswith("M-311 Boolean gate")
     assert result["estimated_net_profit_usd"] > "0"
     assert result["buy_venue"] == "Uniswap"
     assert result["sell_venue"] == "Sushi"
