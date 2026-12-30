@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from .engine import rank_m311_decisions
 from .m311_population import LANE_COUNT, M311Lane
+from .m311_live_decision import decide_live_route
 from .profitable_routes import ROUTE_LANE_COUNT, RouteLane, scan_profitable_routes
 from .models import OpportunityRequest
 from .m311_trade_space import (
@@ -1117,7 +1118,22 @@ async def live_arbitrage_second_leg(
         net_profit_usd - total_sponsored_cost_usd
         if total_sponsored_cost_usd is not None else None
     )
-    eligible = net_profit_usd > Decimal("0")
+    economic_edge_positive = net_profit_usd > Decimal("0")
+    m311_decision = decide_live_route(
+        candidate_id=f"base-uniswap-sushi-{initial_usdc}-{amount_in}",
+        chain_supported=True,
+        asset_pair_supported=(token_in.lower() == WETH_BASE.lower() and USDC_BASE.lower() == USDC_BASE.lower()),
+        venue_supported=(sushi.get("status") == "Success"),
+        direction_supported=True,
+        liquidity_sufficient=(assumed_out > 0 and amount_in > 0),
+        fees_known=True,
+        gas_cost_known=gas_telemetry_complete,
+        sponsorship_available=bool(pimlico_policy_id(8453)),
+        execution_enabled=(os.getenv("LIVE_TRADING_ENABLED", "").lower() == "true"),
+        route_policy_allowed=(wallet.lower() == AUTHORIZED_WALLET.lower()),
+        economic_edge_positive=economic_edge_positive,
+    )
+    eligible = economic_edge_positive and m311_decision.eligible
 
     result = {
         "chain": "Base",
@@ -1141,6 +1157,8 @@ async def live_arbitrage_second_leg(
         "gas_estimate_complete": gas_telemetry_complete,
         "minimum_net_profit_usd": "0.00",
         "eligible": eligible,
+        "m311_decision": m311_decision.to_dict(),
+        "decision_authority": "M-311 Boolean gate; human wallet approval remains mandatory",
         "gas_estimate_source": "Diagnostic only: Uniswap swap gasFee + Sushi simulated tx.gas × live Base gas price + WETH approval estimate; optional CoinGecko WETH/USD and configured Pimlico markup",
         "gas_estimate_observed_at": datetime.now(timezone.utc).isoformat(),
         "sushi_status": sushi.get("status"),
